@@ -280,7 +280,9 @@ class Analyseur
           group_end: group_ends.include?(i) && i != n - 1 }
       end
       sig = Scansion::Rythme.signature(analysis)
-      { line: line_idx, count: n, syllables: syllables, words: words,
+      # lecture : syllabes, accents (ˈ) et fins de groupe (|), la notation qu'on
+      # corrige à la main (scansion la relit, marques comprises)
+      { line: line_idx, count: n, syllables: syllables, words: words, reading: analysis.notation_temps,
         signature: sig, regularity: Scansion::Rythme.score(sig),
         cesure: (n.even? && n >= 2 ? (n / 2) - 1 : nil),
         avertissements: analysis.avertissements, impose: lues.key?(vi) }

@@ -1,4 +1,10 @@
 Rails.application.routes.draw do
+  # www.atelier-poetique.org -> atelier-poetique.org (même chemin, même requête)
+  constraints(host: "www.atelier-poetique.org") do
+    match "(*chemin)", via: :all, format: false,
+                       to: redirect(status: 301) { |_params, requete| requete.url.sub("://www.", "://") }
+  end
+
   root "editeur#show"
   get "a-propos" => "pages#a_propos", as: :a_propos
   get "confidentialite" => "pages#confidentialite", as: :confidentialite

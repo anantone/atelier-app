@@ -65,4 +65,17 @@ class AnalyseurTest < ActiveSupport::TestCase
       assert resultat[:empty] || resultat[:verses].is_a?(Array), lue
     end
   end
+
+  test "lecture corrigée avec accents et groupes : relire la lecture calculée ne change rien, effacer un | fusionne" do
+    analyseur = Analyseur.instance
+    vers = [ "Mon enfant, ma sœur," ]
+    calcule = analyseur.analyser(requete(vers))[:verses].first
+    assert_includes calcule[:reading], "|"
+    relu = analyseur.analyser(requete(vers, transcriptions: { vers.first => calcule[:reading] }))[:verses].first
+    assert_equal calcule[:signature], relu[:signature]
+    assert relu[:impose]
+
+    fusionne = analyseur.analyser(requete(vers, transcriptions: { vers.first => calcule[:reading].delete("|") }))
+    assert_equal [ calcule[:count] ], fusionne[:verses].first[:signature]
+  end
 end

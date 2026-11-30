@@ -186,7 +186,10 @@ button.poeme-titre { color: var(--ink); text-decoration: none; cursor: pointer; 
 .ipa { position: absolute; height: 26px; display: flex; align-items: baseline; gap: 16px; font: 15px/26px var(--ipa); color: var(--ipa-ink); white-space: nowrap; }
 .ipa .syls { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ipa .meta { flex: none; }
-.ipa .ph, .ipa .syl, .ipa .meta { pointer-events: auto; }
+.ipa .ph, .ipa .syl, .ipa .meta, .ipa .sep, .ipa .gsep { pointer-events: auto; }
+/* accents et groupes se corrigent d'un clic sur la ligne phonétique */
+.ipa .syl, .ipa .sep, .ipa .gsep { cursor: pointer; }
+.ipa .sep:hover, .ipa .gsep:hover { opacity: 1; color: var(--accent); }
 .ipa .syl { border-radius: 2px; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .ipa .ph { border-radius: 2px; }
 .ipa .ph.v { font-weight: 700; }

@@ -23,7 +23,11 @@ servers:
 # (docs/plan.md, étape 6).
 proxy:
   ssl: true
-  host: atelier-poetique.org
+  # www a son certificat aussi, et l'application le redirige vers le domaine
+  # principal (config/routes.rb)
+  hosts:
+    - atelier-poetique.org
+    - www.atelier-poetique.org
   logging:
     request_headers: []
     response_headers: []

@@ -157,22 +157,34 @@ Fait (2026-11-30) :
 - Page Confidentialité : le proxy (kamal-proxy) journalise chaque requête
   avec l'IP complète, sans option documentée pour l'éviter ; la page le dit.
 
+- `config/deploy.yml` : VPS `63.250.54.125` (SSDNodes, Amsterdam, 2 vCPU,
+  8 Go), domaine `atelier-poetique.org` (HTTPS par Let's Encrypt), registre
+  local (`localhost:5555`, image poussée par SSH), utilisateur SSH `root`.
+  Journaux de l'application et de kamal-proxy par journald, sans `max-size`
+  (`logging.driver`, `proxy.run.options`, `proxy.run.log_max_size: ""`) ;
+  `bin/kamal config` valide le fichier.
+
 Reste :
 
-- `config/deploy.yml` : IP du VPS, nom de domaine (section `proxy:`,
-  `ssl: true`), registre d'images. `request_headers: []` dans
-  `proxy.logging` est à vérifier (la documentation ne montre que des listes
-  non vides ; par défaut, User-Agent est journalisé).
-- Serveur : Docker ; journaux de tous les conteneurs (proxy compris) bornés
-  dans le temps, conformément à `duree_journaux` de `config/atelier.yml` :
-  `/etc/docker/daemon.json` → `{"log-driver": "journald"}`, et dans
-  `/etc/systemd/journald.conf` → `MaxRetentionSec=28day` (puis redémarrer
-  journald et Docker). La rotation par taille seule (`log_max_size`) ne
-  borne pas la durée.
+- **DNS** : le domaine est chez Cloudflare, en mode proxy (nuage orange :
+  les enregistrements A/AAAA pointent vers Cloudflare). À passer en
+  **« DNS only »** (nuage gris), A → `63.250.54.125`, AAAA retiré ou vers
+  l'IPv6 du VPS ; de même pour `www` s'il doit servir. Sinon : Cloudflare
+  déchiffre tout le trafic (poèmes compris), hors UE, contre ce que dit la
+  page Confidentialité ; toutes les demandes arrivent avec une IP de
+  Cloudflare (débit partagé entre tous) ; et Let's Encrypt ne joint pas
+  kamal-proxy.
+- **Serveur** : accès SSH par clé pour `root` ; Docker installé par
+  `bin/kamal setup`. Durée des journaux : dans
+  `/etc/systemd/journald.conf`, `Storage=persistent` et
+  `MaxRetentionSec=28day`, puis `systemctl restart systemd-journald`
+  (conformément à `duree_journaux` de `config/atelier.yml`).
+- **Commiter** : Kamal construit l'image à partir du dernier commit, pas
+  des fichiers de travail.
+- `bin/kamal setup`, puis vérifier en ligne : `/up`, une analyse, le 403
+  d'une demande venue d'ailleurs, `bin/kamal proxy logs` (ce que le proxy
+  journalise vraiment), `journalctl` (durée).
 - Base SQLite réduite au cache (compteurs de débit) : rien à sauvegarder.
-- Derrière le proxy : `X-Forwarded-Proto` et `Host` transmis (vérification
-  d'origine, `request.remote_ip`) : à vérifier une fois en ligne.
-- Commiter, puis `bin/kamal setup`.
 
 ## Sécurité, dès l'étape 1
 

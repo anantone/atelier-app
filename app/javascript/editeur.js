@@ -32,11 +32,6 @@ const settings = Object.assign({
 }, store.get('settings', {}))
 const saveSettings = () => store.set('settings', settings)
 
-const DEFAULT_TEXT = `Mon enfant, ma sœur,
-Songe à la douceur
-D'aller là-bas vivre ensemble !
-`
-
 // ---------------------------------------------------------------------------
 // state shared between editor and sidebar
 // ---------------------------------------------------------------------------
@@ -208,6 +203,7 @@ function renderIpa (vi) {
   const classique = analysis.mode === 'classique'
   v.syllables.forEach((s, si) => {
     const span = document.createElement('span'); span.className = 'syl'
+    span.dataset.vi = vi; span.dataset.si = si
     const sr = index.sylReps.get(vi + ':' + si) || []
     for (const r of sr) span.classList.add('r-' + r.id)
     const colored = sr.find(r => r.color)
@@ -237,6 +233,8 @@ function renderIpa (vi) {
       const sep = document.createElement('span')
       const cesure = classique && v.cesure === si
       if (settings.layers.rythme && (s.group_end || cesure)) { sep.className = 'gsep'; sep.textContent = cesure ? '‖' : '|' } else { sep.className = 'sep'; sep.textContent = '·' }
+      sep.dataset.vi = vi; sep.dataset.coupe = si
+      sep.title = s.group_end ? 'Cliquer pour réunir les deux groupes' : 'Cliquer pour couper le groupe ici'
       syls.append(sep)
     }
   })
@@ -560,11 +558,31 @@ function renderLecture (v, lineNo) {
   form.hidden = hint.hidden = !v
   if (!v) return
   const input = $('#lecture-input')
-  if (document.activeElement !== input) input.value = v.syllables.map(s => s.text).join('-')
+  if (document.activeElement !== input) input.value = v.reading || v.syllables.map(s => s.text).join('-')
   input.dataset.vers = texte
   hint.innerHTML = transcriptions[texte]
     ? 'Lecture corrigée à la main · <button type="button" class="link" id="lecture-retablir">revenir à la lecture calculée</button>'
-    : 'Lecture calculée — corrigez les syllabes (séparées par « - ») : accents et scores sont recalculés.'
+    : 'Lecture calculée — corrigez les syllabes (séparées par « - »), les accents (ˈ) et les fins de groupe (|), ' +
+      'ou cliquez sur la ligne phonétique : une syllabe pour l\'accentuer, l\'espace entre deux pour couper le groupe.'
+}
+
+// Lecture marquée d'un vers (comme Analyse#notation_temps de scansion), avec
+// l'accent de la syllabe +accent+ et la fin de groupe après la syllabe +coupe+
+// basculés : c'est ce qu'envoie un clic sur la ligne phonétique.
+function lectureBasculee (v, { accent = -1, coupe = -1 } = {}) {
+  const n = v.syllables.length
+  return v.syllables.map((s, i) => {
+    const accentuee = !!s.stress !== (i === accent)
+    const fin = i < n - 1 && (!!s.group_end !== (i === coupe))
+    return (accentuee ? 'ˈ' : '') + s.text + (fin ? ' |' : '')
+  }).join('-')
+}
+
+function basculerSurLaLigne (vi, quoi) {
+  const v = analysis && analysis.verses[vi]
+  if (!v || v.line >= view.state.doc.lines) return
+  const texte = view.state.doc.line(v.line + 1).text.trim()
+  imposerLecture(texte, lectureBasculee(v, quoi))
 }
 
 function imposerLecture (texte, lecture) {
@@ -792,7 +810,8 @@ function normaliserNFC (state) {
 const view = new EditorView({
   parent: $('#editor'),
   state: EditorState.create({
-    doc: store.get('doc', DEFAULT_TEXT),
+    // première visite : page blanche (le menu Exemples propose des poèmes)
+    doc: store.get('doc', ''),
     extensions: [
       // CodeMirror injecte ses feuilles de style : elles portent le nonce de
       // la CSP (style-src-elem n'accepte pas de style en ligne sans lui)
@@ -1155,6 +1174,16 @@ function initControls () {
   })
   $('#lecture-input').addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.target.blur(); renderLine(); view.focus() }
+  })
+  // clic sur la ligne phonétique : une syllabe bascule son accent, un
+  // séparateur la fin de groupe (la lecture du vers devient corrigée)
+  document.addEventListener('click', e => {
+    const el = e.target.closest('.ipa [data-vi]')
+    if (!el || !settings.layers.rythme) return
+    e.preventDefault()
+    const vi = Number(el.dataset.vi)
+    if (el.dataset.coupe != null) basculerSurLaLigne(vi, { coupe: Number(el.dataset.coupe) })
+    else basculerSurLaLigne(vi, { accent: Number(el.dataset.si) })
   })
   $('#lecture-hint').addEventListener('click', e => {
     if (e.target.id === 'lecture-retablir') imposerLecture($('#lecture-input').dataset.vers, '')
