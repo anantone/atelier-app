@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "timeout"
+
 # Transforme les lignes de l'éditeur en une analyse prête pour JSON : scores
 # par critère, syllabes/accents/groupes de chaque vers, et répétitions
 # reportées sur des plages de caractères du texte de l'éditeur.
@@ -44,8 +46,26 @@ class Analyseur
                      unit: "poèmes" }
   }.freeze
 
-  CALIBRATIONS = (FICHIERS_CALIBRATION.keys + [ "none" ]).freeze
+  # « importee » : calibration personnelle envoyée avec la demande
+  # (CalibrationImportee), jamais gardée sur le serveur.
+  CALIBRATIONS = (FICHIERS_CALIBRATION.keys + %w[none importee]).freeze
   REPETITIONS_MAX = 80
+
+  # Analyse interrompue au-delà de sa durée permise (503).
+  class TropLongue < StandardError; end
+
+  # Durée permise d'une analyse, verrou obtenu (l'attente ne compte pas) ;
+  # un essai de versions a le double pour l'ensemble de ses candidats. Un
+  # poème réel de 200 vers prend ≈ 1,5 s ; les cas pathologiques (mêmes sons
+  # répétés des milliers de fois : la recherche de répétitions croît comme
+  # le carré des occurrences) dépassent 10 s.
+  #
+  # Timeout n'interrompt pas un appel C : espeak finit le morceau en cours
+  # (quelques millisecondes), puis l'exception part. Les caches de scansion,
+  # claudel et phonemizer_ffi s'écrivent en une affectation, et les verrous
+  # se libèrent par ensure : une interruption ne laisse pas d'état à moitié
+  # écrit.
+  DUREE_MAX = Float(ENV.fetch("ATELIER_DUREE_MAX_ANALYSE", "4"))
 
   @creation = Mutex.new
 
@@ -54,7 +74,9 @@ class Analyseur
     @instance || @creation.synchronize { @instance ||= new }
   end
 
-  def initialize
+  # @param duree_max [Float] durée permise d'une analyse, en secondes
+  def initialize(duree_max: DUREE_MAX)
+    @duree_max = duree_max
     @verrou = Mutex.new
     @calibrations = FICHIERS_CALIBRATION.to_h do |nom, fichier|
       [ nom, Claudel::Calibration.charger(File.join(dossier_donnees_claudel, fichier)) ]
@@ -63,13 +85,13 @@ class Analyseur
 
   # @param req [RequeteAnalyse]
   def analyser(req)
-    @verrou.synchronize { analyser_sans_verrou(req) }
+    sous_verrou(@duree_max) { analyser_sans_verrou(req) }
   end
 
   # Score du poème pour chaque texte candidat mis à la ligne req.ligne.
   # @param req [RequeteAnalyse]
   def variantes(req)
-    @verrou.synchronize do
+    sous_verrou(2 * @duree_max) do
       config = reglages_score(req)
       req.candidats.map do |cand|
         essai = req.lignes.dup
@@ -105,7 +127,26 @@ class Analyseur
     end
   end
 
+  # Millisecondes passées sous le verrou par la dernière analyse de ce thread
+  # (attente exclue, interruption comprise) ; lues et remises à zéro par le
+  # contrôleur pour le budget de temps (BudgetAnalyse).
+  def self.prendre_duree_ms
+    Thread.current[:atelier_duree_analyse_ms].tap { Thread.current[:atelier_duree_analyse_ms] = nil }.to_i
+  end
+
   private
+
+  def sous_verrou(duree, &)
+    @verrou.synchronize do
+      debut = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
+      begin
+        Timeout.timeout(duree, TropLongue, "analyse trop longue : plus de #{duree} s", &)
+      ensure
+        Thread.current[:atelier_duree_analyse_ms] =
+          Thread.current[:atelier_duree_analyse_ms].to_i + Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - debut
+      end
+    end
+  end
 
   def analyser_sans_verrou(req)
     lines = req.lignes
@@ -166,7 +207,7 @@ class Analyseur
   def reglages_score(req)
     config = {}
     config[:poids_criteres] = req.poids unless req.poids.empty?
-    cal = @calibrations[req.calibration]
+    cal = req.calibration_importee || @calibrations[req.calibration]
     config[:calibration] = cal if cal
     config
   end

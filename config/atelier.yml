@@ -1,0 +1,11 @@
+# Mentions de la page Confidentialité (et À propos). À remplir avant la mise
+# en ligne : tant qu'une valeur est vide, la page affiche « à compléter ».
+shared:
+  # personne qui exploite l'atelier (responsable du traitement)
+  responsable: "Antoine Bargel"
+  # adresse de contact pour les questions sur les données
+  contact: "antoine@bargel.org"
+  # hébergeur du VPS, et pays (dans l'UE)
+  hebergeur: ""
+  # durée de conservation des journaux techniques du serveur
+  duree_journaux: "14 jours"

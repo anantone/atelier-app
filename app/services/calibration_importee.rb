@@ -1,0 +1,98 @@
+# frozen_string_literal: true
+
+# Calibration personnelle faite hors de l'atelier (`claudel --calibrer`) et
+# importée par l'utilisateur. Rien n'est écrit sur le serveur : le navigateur
+# garde la forme compacte (stats et n) et la renvoie avec chaque analyse, qui
+# la revérifie.
+#
+# Les nombres sont bornés : un écart-type minuscule donnerait des z
+# démesurés (jusqu'à l'infini, que JSON ne sait pas écrire).
+class CalibrationImportee
+  FICHIER_MAX = 16.kilobytes
+  N_MAX = 10_000_000
+  MOYENNE_MAX = 10.0
+  ECART_TYPE_MIN = 1e-6
+  ECART_TYPE_MAX = 10.0
+  CRITERES = Analyseur::ETIQUETTES_CRITERES.keys.freeze
+
+  Invalide = RequeteAnalyse::Invalide
+
+  attr_reader :stats, :n
+
+  # Fichier entier, tel qu'écrit par `claudel --calibrer` : vérifie aussi que
+  # ses réglages de critères sont ceux de l'atelier (sinon les z ne se
+  # comparent pas).
+  # @param contenu [String] texte du fichier JSON
+  def self.depuis_fichier(contenu)
+    raise Invalide, "fichier attendu" unless contenu.is_a?(String)
+    raise Invalide, "fichier trop gros pour une calibration (16 Ko au plus)" if contenu.bytesize > FICHIER_MAX
+
+    donnees = JSON.parse(contenu, max_nesting: 10)
+    raise Invalide, "ce fichier n'est pas une calibration de claudel" unless donnees.is_a?(Hash) && donnees.key?("stats")
+
+    calibration = new(donnees)
+    reglages = donnees["reglages"]
+    unless reglages.is_a?(Hash) && Claudel::Calibration.new(reglages: JSON.parse(JSON.generate(reglages), symbolize_names: true)).correspond?({})
+      raise Invalide, "cette calibration a été faite avec d'autres réglages de claudel que ceux de l'atelier : " \
+                      "ses scores ne seraient pas comparables (refaites-la avec les réglages par défaut)"
+    end
+
+    calibration
+  rescue JSON::ParserError, JSON::NestingError
+    raise Invalide, "fichier JSON mal formé"
+  end
+
+  # Forme compacte renvoyée par le navigateur à chaque analyse.
+  # @param donnees [Hash] { "stats" => { critère => { "moyenne", "ecart_type" } }, "n" }
+  def self.depuis_compacte(donnees)
+    raise Invalide, "calibration importée manquante" unless donnees.is_a?(Hash)
+
+    new(donnees)
+  end
+
+  def initialize(donnees)
+    @n = lire_n(donnees["n"])
+    @stats = lire_stats(donnees["stats"])
+  end
+
+  # Pour le navigateur.
+  def compacte
+    { stats: @stats, n: @n }
+  end
+
+  def pour_claudel
+    Claudel::Calibration.new(stats: @stats, n: @n, reglages: {})
+  end
+
+  private
+
+  def lire_n(valeur)
+    raise Invalide, "calibration : nombre de poèmes (n) invalide" unless valeur.is_a?(Integer) && valeur.between?(1, N_MAX)
+
+    valeur
+  end
+
+  def lire_stats(valeur)
+    raise Invalide, "calibration : statistiques (stats) manquantes" unless valeur.is_a?(Hash)
+
+    inconnus = valeur.keys.map(&:to_s) - CRITERES.map(&:to_s)
+    raise Invalide, "calibration : critère inconnu « #{inconnus.first.to_s.truncate(30)} »" if inconnus.any?
+
+    CRITERES.to_h do |critere|
+      stat = valeur[critere.to_s] || valeur[critere]
+      raise Invalide, "calibration : critère « #{critere} » manquant" unless stat.is_a?(Hash)
+
+      [ critere, { moyenne: nombre(stat, "moyenne", critere, 0.0, MOYENNE_MAX),
+                   ecart_type: nombre(stat, "ecart_type", critere, ECART_TYPE_MIN, ECART_TYPE_MAX) } ]
+    end
+  end
+
+  def nombre(stat, cle, critere, min, max)
+    x = stat[cle] || stat[cle.to_sym]
+    unless x.is_a?(Numeric) && x.to_f.finite? && x.to_f.between?(min, max)
+      raise Invalide, "calibration : #{cle} de « #{critere} » invalide (attendu entre #{min} et #{max})"
+    end
+
+    x.to_f
+  end
+end

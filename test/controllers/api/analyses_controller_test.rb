@@ -39,11 +39,61 @@ class Api::AnalysesControllerTest < ActionDispatch::IntegrationTest
     post api_analyse_path, params: "{\"lines\":[", headers: { "CONTENT_TYPE" => "application/json" }
     assert_response :bad_request
     post api_analyse_path, params: { lines: [ "Mon\u0000 enf\u0007ant‮, ma​ sœur 🌹 été ﷽ 你好" ] }, as: :json
-    assert_response :success
+    assert_response :unprocessable_content
+    assert_match(/ligne 1 : le caractère invisible U\+0000/, response.parsed_body["error"])
   end
 
   test "corps trop gros refusé avant lecture" do
     post api_analyse_path, params: { lines: [ "a" * 300_000 ] }, as: :json
     assert_response :content_too_large
+  end
+
+  test "budget de temps épuisé : 429, sans analyser" do
+    BudgetAnalyse.new(Api::BaseController::MAGASIN_DEBIT, OpenSSL::HMAC.hexdigest("SHA256", Rails.application.secret_key_base, "127.0.0.1")[0, 32]).ajouter(BudgetAnalyse::FENETRES[:heure].last)
+    post api_analyse_path, params: { lines: POEME }, as: :json
+    assert_response :too_many_requests
+  ensure
+    Api::BaseController::MAGASIN_DEBIT.clear
+  end
+
+  test "analyse trop longue : 503" do
+    ordinaire = Analyseur.instance
+    Analyseur.instance_variable_set(:@instance, Analyseur.new(duree_max: 0.2))
+    post api_analyse_path, params: { lines: Array.new(40) { ([ "a" * 40 ] * 7).join(" ") } }, as: :json
+    assert_response :service_unavailable
+  ensure
+    Analyseur.instance_variable_set(:@instance, ordinaire)
+  end
+
+  test "vérification d'une calibration importée" do
+    reference = File.read(File.join(Gem.loaded_specs.fetch("claudel").full_gem_path, "data", "calibration.json"))
+    post api_calibrations_verifier_path, params: { contenu: reference }, as: :json
+    assert_response :success
+    assert_equal 4428, response.parsed_body["n"]
+    post api_calibrations_verifier_path, params: { contenu: "{}" }, as: :json
+    assert_response :unprocessable_content
+  end
+
+  test "aucun cookie, même après une analyse" do
+    get root_path
+    assert_nil response.headers["Set-Cookie"]
+    post api_analyse_path, params: { lines: POEME }, as: :json
+    assert_response :success
+    assert_nil response.headers["Set-Cookie"]
+  end
+
+  test "demandes venues d'un autre site refusées" do
+    post api_analyse_path, params: { lines: POEME }, as: :json, headers: { "Sec-Fetch-Site" => "cross-site" }
+    assert_response :forbidden
+    post api_analyse_path, params: { lines: POEME }, as: :json, headers: { "Origin" => "https://ailleurs.example" }
+    assert_response :forbidden
+    post api_analyse_path, params: { lines: POEME }, as: :json,
+                           headers: { "Sec-Fetch-Site" => "same-origin", "Origin" => "http://www.example.com" }
+    assert_response :success
+  end
+
+  test "corps non JSON refusé" do
+    post api_analyse_path, params: { lines: POEME }
+    assert_response :unsupported_media_type
   end
 end

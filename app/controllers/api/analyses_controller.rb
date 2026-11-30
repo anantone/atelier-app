@@ -6,9 +6,13 @@ class Api::AnalysesController < Api::BaseController
   # L'éditeur demande une analyse à chaque pause de frappe (et un essai de
   # versions s'il y en a) : une frappe soutenue reste sous ces limites.
   rate_limit to: 120, within: 1.minute, only: %i[analyse variantes], name: "analyse-minute",
-             store: MAGASIN_DEBIT, with: -> { trop_de_demandes }
+             by: -> { demandeur }, store: MAGASIN_DEBIT, with: -> { trop_de_demandes }
   rate_limit to: 2_000, within: 1.hour, only: %i[analyse variantes], name: "analyse-heure",
-             store: MAGASIN_DEBIT, with: -> { trop_de_demandes }
+             by: -> { demandeur }, store: MAGASIN_DEBIT, with: -> { trop_de_demandes }
+  # … et le temps d'analyse consommé (BudgetAnalyse), qui compte vraiment.
+  around_action :compter_le_temps, only: %i[analyse variantes]
+  rate_limit to: 30, within: 1.minute, only: :verifier_calibration, name: "verifier-calibration",
+             by: -> { demandeur }, store: MAGASIN_DEBIT, with: -> { trop_de_demandes }
 
   # POST /api/analyse
   def analyse
@@ -20,9 +24,41 @@ class Api::AnalysesController < Api::BaseController
     render json: Analyseur.instance.variantes(RequeteAnalyse.new(params, variantes: true))
   end
 
+  # POST /api/calibrations/verifier { contenu: texte du fichier JSON }
+  # Vérifie une calibration faite avec `claudel --calibrer` et renvoie sa
+  # forme compacte, que le navigateur garde et renvoie avec chaque analyse.
+  def verifier_calibration
+    render json: CalibrationImportee.depuis_fichier(params[:contenu]).compacte
+  end
+
+  # GET /api/exemples
+  def exemples
+    expires_in 1.hour, public: true
+    render json: { exemples: Exemples.tous }
+  end
+
   # GET /api/calibrations
   def calibrations
     expires_in 1.hour, public: true
     render json: { calibrations: Analyseur.instance.calibrations }
+  end
+
+  private
+
+  def compter_le_temps
+    budget = BudgetAnalyse.new(MAGASIN_DEBIT, demandeur)
+    if budget.epuise?
+      render json: { error: "trop d'analyses en peu de temps : patientez une minute" }, status: :too_many_requests
+      return
+    end
+
+    Analyseur.prendre_duree_ms # rien d'une demande précédente sur ce thread
+    begin
+      yield
+    ensure
+      # seulement le temps passé à analyser, pas l'attente du verrou derrière
+      # d'autres demandeurs
+      budget.ajouter(Analyseur.prendre_duree_ms)
+    end
   end
 end

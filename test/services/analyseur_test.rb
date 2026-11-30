@@ -1,0 +1,68 @@
+require "test_helper"
+
+class AnalyseurTest < ActiveSupport::TestCase
+  POEME = [ "Mon enfant, ma sœur,", "Songe à la douceur", "", "D'aller là-bas vivre ensemble !" ].freeze
+
+  def requete(lignes, **autres) = RequeteAnalyse.new({ "lines" => lignes, **autres.transform_keys(&:to_s) })
+
+  # Le pire permis : les mêmes sons des milliers de fois (la recherche de
+  # répétitions croît comme le carré des occurrences).
+  PATHOLOGIQUE = Array.new(40) { ([ "a" * 40 ] * 7).join(" ") }.freeze
+
+  test "une analyse trop longue est interrompue, et l'analyseur reste juste après" do
+    analyseur = Analyseur.new(duree_max: 0.3)
+    attendu = analyseur.analyser(requete(POEME))
+    debut = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    assert_raises(Analyseur::TropLongue) { analyseur.analyser(requete(PATHOLOGIQUE)) }
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - debut, :<, 1.5
+    assert_equal attendu, analyseur.analyser(requete(POEME))
+  end
+
+  test "la durée passée sous le verrou est relevée, interruption comprise" do
+    analyseur = Analyseur.new(duree_max: 0.3)
+    Analyseur.prendre_duree_ms
+    assert_raises(Analyseur::TropLongue) { analyseur.analyser(requete(PATHOLOGIQUE)) }
+    assert_operator Analyseur.prendre_duree_ms, :>=, 300
+    assert_equal 0, Analyseur.prendre_duree_ms
+  end
+
+  test "analyses simultanées depuis plusieurs threads : mêmes résultats qu'une à une" do
+    analyseur = Analyseur.instance
+    poemes = [ POEME, [ "Les sanglots longs", "Des violons", "De l'automne" ], [ "Heureux qui, comme Ulysse, a fait un beau voyage," ] ]
+    attendus = poemes.map { |p| analyseur.analyser(requete(p)) }
+    obtenus = Array.new(24) { |i| Thread.new { [ i % 3, analyseur.analyser(requete(poemes[i % 3])) ] } }.map(&:value)
+    obtenus.each { |i, r| assert_equal attendus[i], r }
+  end
+
+  # Entrées permises mais absurdes : jamais d'exception autre que
+  # TropLongue, jamais au-delà de la durée permise.
+  [
+    [ "ponctuation seule", ".,;:!?…'’«»()[]/*-— " * 5 ],
+    [ "consonnes", ("bcdfghjklmnpqrstvwxz" * 2 + " ") * 7 ],
+    [ "voyelles", ("aeiouyéèêàâîôûœæ" * 2 + " ") * 8 ],
+    [ "apostrophes", ("l'" * 20 + " ") * 7 ],
+    [ "traits d'union", ("a-" * 20 + " ") * 7 ],
+    [ "majuscules", "ÉTÉ ŒIL ÂME " * 20 ],
+    [ "chiffres romains", "XIV MCM LXXX " * 20 ],
+    [ "espaces", "a" + " " * 298 + "b" ],
+    [ "mots outils", "le la les de du des à au " * 10 ],
+    [ "guillemets et tirets", "— « — » — “ ” ‘ ’ — " * 10 ]
+  ].each do |nom, ligne|
+    test "entrée absurde permise : #{nom}" do
+      ligne = ligne[0, RequeteAnalyse::CARACTERES_PAR_VERS]
+      [ [ ligne ], Array.new(10, ligne) ].each do |lignes|
+        resultat = Analyseur.new(duree_max: 4).analyser(requete(lignes, focus: 0))
+        assert resultat[:empty] || resultat[:verses].is_a?(Array)
+      rescue Analyseur::TropLongue
+        pass
+      end
+    end
+  end
+
+  test "lectures corrigées absurdes : acceptées, sans erreur" do
+    [ "-----", "ˈˈˈ", "a", "ʁʁʁʁ-ʃʃʃ", "ɑ̃-" * 30 ].each do |lue|
+      resultat = Analyseur.instance.analyser(requete([ "Mon enfant" ], transcriptions: { "Mon enfant" => lue }))
+      assert resultat[:empty] || resultat[:verses].is_a?(Array), lue
+    end
+  end
+end

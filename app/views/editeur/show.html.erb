@@ -1,14 +1,29 @@
+<% content_for :editeur do %>
+  <%# Règle de surlignage posée par editeur.js : elle porte le nonce de la CSP. %>
+  <style id="hot-style" nonce="<%= content_security_policy_nonce %>"></style>
+  <%= javascript_include_tag "editeur", type: "module" %>
+<% end %>
+
   <header class="bar">
     <h1><a href="#" id="home">Atelier</a></h1>
     <div class="controls" id="file-controls">
       <button type="button" class="poeme-titre link" id="poeme-titre" title="Poème en cours"></button>
       <button id="nouveau" type="button" title="Commencer un nouveau poème">Nouveau</button>
-      <button id="ouvrir" type="button" title="Ouvrir un poème depuis un fichier texte">Ouvrir…</button>
-      <input id="fichier" type="file" accept=".txt,text/plain" hidden>
-      <button id="download" type="button" title="Télécharger le poème (.txt)">Télécharger</button>
+      <button id="ouvrir" type="button" title="Ouvrir un poème (.txt) ou un travail exporté (.json)">Ouvrir…</button>
+      <input id="fichier" type="file" accept=".txt,.json,text/plain,application/json" hidden>
+      <select id="exemples" title="Charger un poème d'exemple" aria-label="Exemples">
+        <option value="">Exemples…</option>
+      </select>
+      <select id="exporter" title="Exporter : rien n'est gardé sur le serveur" aria-label="Exporter">
+        <option value="">Exporter…</option>
+        <option value="travail">Le travail complet (.json) — à rouvrir plus tard</option>
+        <option value="rapport">Le rapport d'analyse (.txt)</option>
+        <option value="poeme">Le poème seul (.txt)</option>
+      </select>
     </div>
     <a class="frame" id="frame" href="#reglages" title="Cadre d'analyse — ouvrir les réglages"></a>
     <a class="btn" id="settings-link" href="#reglages">Réglages</a>
+    <a class="btn" href="<%= a_propos_path %>">À propos</a>
   </header>
 
   <!-- ===================== éditeur ===================== -->
@@ -77,8 +92,9 @@
         <h2>Réglages de l'analyse</h2>
         <p class="muted">Le cadre fixé ici vaut pour tous les scores de l'éditeur : poème, vers et versions.
           Les réglages sont gardés dans ce navigateur.</p>
-        <p class="muted small">Sans compte, votre poème, ses versions et ses lectures corrigées restent dans ce
-          navigateur : le serveur les analyse sans les garder.</p>
+        <p class="muted small">Votre poème, ses versions et ses lectures corrigées restent dans ce navigateur :
+          le serveur les analyse sans les garder, et l'atelier ne pose aucun cookie
+          (<a href="<%= confidentialite_path %>">confidentialité</a>).</p>
       </div>
 
       <div class="settings-grid">
@@ -107,6 +123,16 @@
           <p class="muted small">Avec une calibration, chaque critère est centré-réduit sur un corpus :
             le score se lit en écarts-types (σ), 0 = poème moyen du corpus.</p>
           <div class="choices" id="calibration-choices"></div>
+          <div class="import-cal">
+            <button id="importer-cal" type="button">Importer une calibration…</button>
+            <input id="fichier-cal" type="file" accept=".json,application/json" hidden>
+            <p class="muted small">Pour comparer vos poèmes à votre propre corpus : faites une calibration avec
+              <code>claudel --calibrer</code> (voir
+              <a href="https://github.com/anantone/claudel#calibrer-sur-son-propre-corpus--en-bref"
+                 target="_blank" rel="noopener noreferrer">le mode d'emploi de claudel</a>), puis importez le fichier
+              <code>.json</code>. Elle reste dans ce navigateur.</p>
+            <p id="cal-statut" class="small" role="status"></p>
+          </div>
         </section>
 
         <section class="card">

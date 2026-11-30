@@ -9,17 +9,49 @@ class RequeteAnalyseTest < ActiveSupport::TestCase
     assert_equal({}, req.poids)
   end
 
-  test "les caractères indésirables deviennent des espaces, à longueur égale" do
-    ligne = "Mon\u0000 enf\u0007ant‮,\tma​ sœur﻿"
+  test "le français et sa ponctuation passent, tabulation comprise" do
+    ligne = "Ô\tcœur, l'été — « où ? » (Ægée) : ÿ… “ça” ‘là’ ; fine\u202F! *"
     req = RequeteAnalyse.new({ "lines" => [ ligne ] })
-    assert_equal ligne.length, req.lignes.first.length
-    assert_no_match RequeteAnalyse::INDESIRABLES, req.lignes.first
-    assert_not_includes req.lignes.first, "\t"
+    assert_equal ligne.tr("\t", " "), req.lignes.first
   end
 
-  test "UTF-8 invalide nettoyé" do
-    req = RequeteAnalyse.new({ "lines" => [ "abc\xFFdef".b ] })
-    assert req.lignes.first.valid_encoding?
+  test "caractères hors du français refusés, avec la ligne et le caractère" do
+    {
+      "Mon enfant 🌹" => /ligne 2 : le caractère « 🌹 »/,
+      "En 1914" => /ligne 2 : le chiffre « 1 ».*toutes lettres/,
+      "Mon\u0000 enfant" => /U\+0000/,
+      "ma\u200b sœur" => /U\+200B/,
+      "e\u0301té" => /U\+0301/,
+      "señor" => /« ñ »/,
+      "你好" => /« 你 »/,
+      "a\u202Eb" => /U\+202E/
+    }.each do |vers, message|
+      erreur = assert_raises(RequeteAnalyse::Invalide) { RequeteAnalyse.new({ "lines" => [ "Ma sœur", vers ] }) }
+      assert_match message, erreur.message
+    end
+  end
+
+  test "mots de plus de 40 caractères refusés, apostrophes et traits d'union compris" do
+    assert RequeteAnalyse.new({ "lines" => [ "anticonstitutionnellement c'est-à-dire qu'est-ce-que" ] })
+    [ "a" * 41, "l'" * 21, "a-" * 21 ].each do |mot|
+      erreur = assert_raises(RequeteAnalyse::Invalide) { RequeteAnalyse.new({ "lines" => [ "Le #{mot} ici" ] }) }
+      assert_match(/ligne 1 : mot trop long/, erreur.message)
+    end
+  end
+
+  test "UTF-8 invalide refusé" do
+    assert_raises(RequeteAnalyse::Invalide) { RequeteAnalyse.new({ "lines" => [ "abc\xFFdef".b ] }) }
+  end
+
+  test "lectures corrigées : API du français seulement" do
+    req = RequeteAnalyse.new({ "lines" => [ "Mon enfant" ], "transcriptions" => { "Mon enfant" => "mɔ̃-nɑ̃-ˈfɑ̃" } })
+    assert_equal({ "Mon enfant" => "mɔ̃-nɑ̃-ˈfɑ̃" }, req.transcriptions)
+    erreur = assert_raises(RequeteAnalyse::Invalide) do
+      RequeteAnalyse.new({ "lines" => [ "Mon enfant" ], "transcriptions" => { "Mon enfant" => "mon-en-fant<b>" } })
+    end
+    assert_match(/« < ».*API/, erreur.message)
+    req = RequeteAnalyse.new({ "lines" => [ "a" ], "transcriptions" => { "🌹" => "a" } })
+    assert_equal({}, req.transcriptions)
   end
 
   test "valeurs hors liste refusées" do
@@ -38,14 +70,14 @@ class RequeteAnalyseTest < ActiveSupport::TestCase
   test "tailles bornées" do
     assert_raises(RequeteAnalyse::TropGrande) { RequeteAnalyse.new({ "lines" => Array.new(201, "a") }) }
     assert_raises(RequeteAnalyse::TropGrande) { RequeteAnalyse.new({ "lines" => [ "a" * 301 ] }) }
-    assert_raises(RequeteAnalyse::TropGrande) { RequeteAnalyse.new({ "lines" => Array.new(200, "a" * 61) }) }
+    assert_raises(RequeteAnalyse::TropGrande) { RequeteAnalyse.new({ "lines" => Array.new(200, ("a" * 9 + " ") * 6 + "a") }) }
   end
 
   test "versions : ligne dans le poème, nombre et budget bornés" do
     base = { "lines" => [ "Mon enfant" ], "line" => 0 }
     assert_raises(RequeteAnalyse::Invalide) { RequeteAnalyse.new(base.merge("line" => 1, "candidates" => [ "x" ]), variantes: true) }
     assert_raises(RequeteAnalyse::TropGrande) { RequeteAnalyse.new(base.merge("candidates" => Array.new(21, "x")), variantes: true) }
-    long = { "lines" => Array.new(200, "a" * 60), "line" => 0 }
+    long = { "lines" => Array.new(200, ("a" * 9 + " ") * 6), "line" => 0 }
     assert_raises(RequeteAnalyse::TropGrande) { RequeteAnalyse.new(long.merge("candidates" => Array.new(6, "x")), variantes: true) }
     assert_equal 5, RequeteAnalyse.new(long.merge("candidates" => Array.new(5, "x")), variantes: true).candidats.size
   end

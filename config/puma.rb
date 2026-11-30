@@ -40,3 +40,19 @@ plugin :solid_queue if ENV["SOLID_QUEUE_IN_PUMA"]
 # Specify the PID file. Defaults to tmp/pids/server.pid in development.
 # In other environments, only set the PID file if requested.
 pidfile ENV["PIDFILE"] if ENV["PIDFILE"]
+
+# Atelier : l'analyse (espeak-ng par FFI) se fait une à la fois par processus,
+# sous un verrou ; pour analyser en parallèle, il faut plusieurs workers
+# (WEB_CONCURRENCY, un par cœur), pas plus de threads. Avec des workers, Puma
+# charge l'application puis forke : espeak ne doit pas être initialisé avant
+# le fork (son état global serait partagé par copie). Rien ne l'initialise au
+# chargement (phonemizer_ffi l'initialise au premier appel, Analyseur.instance
+# est créé à la demande) ; chaque worker le chauffe ici, après le fork, pour
+# que la première frappe soit rapide.
+unless %w[0 1].include?(ENV.fetch("WEB_CONCURRENCY", "1"))
+  before_worker_boot do
+    Rails.application.executor.wrap do
+      Analyseur.instance.analyser(RequeteAnalyse.new({ "lines" => [ "Au coin du feu, dans la langueur des rêveries" ] }))
+    end
+  end
+end

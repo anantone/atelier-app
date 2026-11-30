@@ -10,7 +10,7 @@ class Api::BaseController < ApplicationController
   # développement et de test est souvent :null_store, qui ne compte rien).
   MAGASIN_DEBIT = Rails.env.production? ? Rails.cache : ActiveSupport::Cache::MemoryStore.new
 
-  before_action :verifier_taille_du_corps, if: -> { request.post? }
+  before_action :verifier_taille_du_corps, :verifier_json, if: -> { request.post? }
 
   # Le dernier rescue_from déclaré l'emporte : TropGrande (sous-classe)
   # après Invalide.
@@ -20,14 +20,28 @@ class Api::BaseController < ApplicationController
   rescue_from RequeteAnalyse::TropGrande do |e|
     render json: { error: e.message }, status: :content_too_large
   end
+  rescue_from Analyseur::TropLongue do
+    render json: { error: "analyse trop longue : raccourcissez le poème ou ses répétitions" }, status: :service_unavailable
+  end
   rescue_from ActionDispatch::Http::Parameters::ParseError do
     render json: { error: "JSON mal formé" }, status: :bad_request
   end
-  rescue_from ActionController::InvalidAuthenticityToken do
-    render json: { error: "session expirée : rechargez la page" }, status: :unprocessable_content
+  private
+
+  # Demandeur pour les compteurs de débit : l'IP, pseudonymisée (HMAC avec
+  # le secret de l'application) pour que les clés du cache ne la montrent
+  # pas en clair.
+  def demandeur
+    @demandeur ||= OpenSSL::HMAC.hexdigest("SHA256", Rails.application.secret_key_base, request.remote_ip.to_s)[0, 32]
   end
 
-  private
+  # Un formulaire d'un autre site ne peut pas envoyer de JSON sans
+  # autorisation CORS : exiger ce type ferme encore la porte.
+  def verifier_json
+    return if request.media_type == "application/json"
+
+    render json: { error: "corps JSON attendu" }, status: :unsupported_media_type
+  end
 
   def verifier_taille_du_corps
     taille = request.content_length

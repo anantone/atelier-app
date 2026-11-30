@@ -57,6 +57,5 @@ group :test do
 end
 
 # Analyse phonétique des vers (espeak-ng par FFI), puis score de densité.
-# Par chemin tant qu'elles ne sont pas publiées sur rubygems.
-gem "scansion", path: "../poems/ruby/gems/scansion"
-gem "claudel", path: "../poems/ruby/gems/claudel"
+gem "scansion", "~> 4.0"
+gem "claudel", "~> 0.2"

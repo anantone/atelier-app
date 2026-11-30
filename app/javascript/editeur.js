@@ -3,6 +3,7 @@ import {
   EditorView, Decoration, keymap, layer, drawSelection, highlightActiveLine, placeholder, gutter, GutterMarker
 } from '@codemirror/view'
 import { history, defaultKeymap, historyKeymap } from '@codemirror/commands'
+import { exporterTravail, lireTravail, rapportTexte } from './travail.js'
 
 // ---------------------------------------------------------------------------
 // settings & persistence
@@ -65,6 +66,14 @@ if ('grappes' in settings.weights) {
   settings.weights.insistances = settings.weights.grappes
   delete settings.weights.grappes
 }
+// Calibrations importées (claudel --calibrer), gardées dans ce navigateur
+// seulement : { key: 'importee:…', label, n, stats: { critère: { moyenne,
+// ecart_type } } }. La forme compacte (stats, n) part avec chaque analyse ;
+// le nom donné ne quitte pas le navigateur.
+let importees = store.get('calibrations-importees', []).filter(c => c && typeof c.key === 'string' && c.stats)
+const saveImportees = () => store.set('calibrations-importees', importees)
+const importeeChoisie = () => importees.find(c => c.key === settings.calibration)
+
 let calibrations = [ // replaced by GET /api/calibrations
   { key: 'reference', label: 'Contemporain (2012–2026)' }, { key: 'moderne', label: 'Moderne, vers libre (1890–1928)' },
   { key: 'classique', label: 'Classique (Malherbə)' }
@@ -380,24 +389,31 @@ function scheduleAnalysis (delay = 280) {
   timer = setTimeout(runAnalysis, delay)
 }
 
+function corpsCalibration () {
+  const imp = importeeChoisie()
+  return imp
+    ? { calibration: 'importee', calibration_importee: { stats: imp.stats, n: imp.n } }
+    : { calibration: settings.calibration.startsWith('importee:') ? 'reference' : settings.calibration }
+}
+
 function requestBody (extra) {
   return {
     lines: view.state.doc.toString().split('\n'),
     mode: settings.mode,
     registre: settings.registre,
-    calibration: settings.calibration,
+    ...corpsCalibration(),
     weights: settings.weights,
     transcriptions,
     ...extra
   }
 }
 
-// jeton CSRF de Rails, renvoyé en en-tête par chaque POST
+// pas de cookie ni de jeton : le serveur vérifie l'origine de la demande
 async function post (url, body) {
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': metaContent('csrf-token') },
-    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    credentials: 'omit',
     body: JSON.stringify(body)
   })
   const json = await res.json().catch(() => ({}))
@@ -474,7 +490,20 @@ function renderSidebar () {
   if (!$('#settings-view').hidden) renderPreview()
 }
 
-const calLabel = (key) => key === 'none' ? 'aucune' : (calibrations.find(c => c.key === key) || { label: key }).label
+// calibrations du serveur puis importées, sous la forme des réglages
+function toutesCalibrations () {
+  return [...calibrations, ...importees.map(c => ({
+    key: c.key,
+    label: c.label,
+    corpus: 'importée, gardée dans ce navigateur',
+    n: c.n,
+    unit: 'poèmes',
+    importee: true,
+    stats: Object.fromEntries(Object.entries(c.stats).map(([k, st]) => [k, { label: CRIT_LABELS[k] || k, mean: st.moyenne, sd: st.ecart_type }]))
+  }))]
+}
+
+const calLabel = (key) => key === 'none' ? 'aucune' : (toutesCalibrations().find(c => c.key === key) || { label: key }).label
 
 // header summary of the analysis frame (links to the settings page)
 function renderFrame () {
@@ -482,6 +511,7 @@ function renderFrame () {
   const w = Object.keys(CRIT_SHORT).map(k => Number(settings.weights[k] ?? 1).toFixed(1).replace(/\.0$/, '')).join('·')
   const reg = settings.registre === 'parle' ? ' <span class="muted">(parlé)</span>' : ''
   $('#frame').innerHTML = `régime <b>${mode}</b>${reg} · calibration <b>${esc(calLabel(settings.calibration))}</b> · poids <b>${w}</b>`
+  $('#frame').title = $('#frame').textContent + ' — ouvrir les réglages' // le résumé peut être coupé
 }
 
 function renderScore () {
@@ -538,6 +568,7 @@ function renderLecture (v, lineNo) {
 }
 
 function imposerLecture (texte, lecture) {
+  lecture = lecture && lecture.normalize('NFC')
   if (!texte) return
   if (lecture && lecture.trim()) transcriptions[texte] = lecture.trim(); else delete transcriptions[texte]
   store.set('transcriptions', transcriptions)
@@ -743,6 +774,21 @@ function remapVariants (update) {
 
 let lastCursorLine = -1
 
+// Accents en forme composée (NFC) : un « é » collé depuis certains logiciels
+// arrive en « e » + accent combinant, que le serveur refuse. Remplace les
+// lignes concernées ; vrai si une correction est en route.
+function normaliserNFC (state) {
+  const changes = []
+  for (let n = 1; n <= state.doc.lines; n++) {
+    const line = state.doc.line(n)
+    const nfc = line.text.normalize('NFC')
+    if (nfc !== line.text) changes.push({ from: line.from, to: line.to, insert: nfc })
+  }
+  if (!changes.length) return false
+  setTimeout(() => view.dispatch({ changes }), 0) // pas de dispatch pendant une mise à jour
+  return true
+}
+
 const view = new EditorView({
   parent: $('#editor'),
   state: EditorState.create({
@@ -763,6 +809,7 @@ const view = new EditorView({
       versionsGutter,
       EditorView.updateListener.of(update => {
         if (update.docChanged) {
+          normaliserNFC(update.state) // corrige au tour suivant ; l'analyse est retardée
           remapVariants(update)
           store.set('doc', update.state.doc.toString())
           scheduleAnalysis()
@@ -793,13 +840,51 @@ function redraw () {
 // ---- settings page -------------------------------------------------------
 
 function renderCalibrationChoices () {
-  const opts = [...calibrations, { key: 'none', label: 'Aucune', corpus: 'densités brutes, non comparables d\'un critère à l\'autre' }]
+  const opts = [...toutesCalibrations(), { key: 'none', label: 'Aucune', corpus: 'densités brutes, non comparables d\'un critère à l\'autre' }]
   $('#calibration-choices').innerHTML = opts.map(c => `<label class="choice">
       <input type="radio" name="calibration" value="${esc(c.key)}" ${settings.calibration === c.key ? 'checked' : ''}>
       <span><b>${esc(c.label)}</b>
         <span class="muted small">${esc(c.corpus || '')}${c.n ? ` · ${esc(c.n)} ${esc(c.unit)}` : ''}${c.file ? ` · <code>${esc(c.file)}</code>` : ''}</span>
-        ${c.stats ? `<span class="cal-stats">${Object.values(c.stats).map(st => `<span>${esc(st.label)}</span><span>${st.mean.toFixed(4)} ± ${st.sd.toFixed(4)}</span>`).join('')}</span>` : ''}
+        ${c.stats ? `<span class="cal-stats">${Object.values(c.stats).map(st => `<span>${esc(st.label)}</span><span>${esc(Number(st.mean).toFixed(4))} ± ${esc(Number(st.sd).toFixed(4))}</span>`).join('')}</span>` : ''}
+        ${c.importee ? `<button type="button" class="link small" data-supprimer-cal="${esc(c.key)}">supprimer</button>` : ''}
       </span></label>`).join('')
+}
+
+// Import d'une calibration faite avec claudel --calibrer : le serveur la
+// vérifie (format, bornes, réglages de claudel) et renvoie sa forme compacte.
+function initImportCalibration () {
+  const statut = $('#cal-statut')
+  const dire = (texte, erreur = false) => { statut.textContent = texte; statut.classList.toggle('error', erreur) }
+  $('#importer-cal').addEventListener('click', () => $('#fichier-cal').click())
+  $('#fichier-cal').addEventListener('change', async e => {
+    const f = e.target.files[0]
+    e.target.value = ''
+    if (!f) return
+    if (f.size > 16 * 1024) { dire('Fichier trop gros pour une calibration (16 Ko au plus).', true); return }
+    dire('Vérification…')
+    try {
+      const { stats, n } = await post('/api/calibrations/verifier', { contenu: await f.text() })
+      const label = (prompt('Nom de cette calibration :', f.name.replace(/\.json$/i, '')) || '').trim().slice(0, 80)
+      if (!label) { dire(''); return }
+      const key = 'importee:' + Date.now().toString(36)
+      importees.push({ key, label, n, stats }); saveImportees()
+      settings.calibration = key
+      renderCalibrationChoices(); frameChanged()
+      dire(`« ${label} » importée (${n} poèmes) et choisie.`)
+    } catch (err) {
+      dire('Calibration refusée : ' + err.message, true)
+    }
+  })
+  $('#calibration-choices').addEventListener('click', e => {
+    const key = e.target.dataset.supprimerCal
+    if (!key) return
+    e.preventDefault()
+    const c = importees.find(x => x.key === key)
+    if (!c || !confirm(`Supprimer la calibration « ${c.label} » de ce navigateur ?`)) return
+    importees = importees.filter(x => x.key !== key); saveImportees()
+    if (settings.calibration === key) settings.calibration = 'reference'
+    renderCalibrationChoices(); frameChanged()
+  })
 }
 
 function renderWeights () {
@@ -902,6 +987,7 @@ function initControls () {
   $('#topk').addEventListener('input', e => {
     settings.topk = Number(e.target.value); $('#topk-out').textContent = settings.topk; saveSettings(); redraw()
   })
+  initImportCalibration()
   window.addEventListener('hashchange', route)
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && location.hash === '#reglages') location.hash = ''
@@ -909,7 +995,7 @@ function initControls () {
   fetch('/api/calibrations', { headers: { Accept: 'application/json' } }).then(r => r.json()).then(j => {
     if (j.calibrations) calibrations = j.calibrations
     // calibration gardée dans ce navigateur mais disparue (Châtiments, Racine…)
-    if (settings.calibration !== 'none' && !calibrations.some(c => c.key === settings.calibration)) {
+    if (settings.calibration !== 'none' && !toutesCalibrations().some(c => c.key === settings.calibration)) {
       settings.calibration = 'reference'; frameChanged()
     }
     renderFrame(); if (!$('#settings-view').hidden) renderCalibrationChoices()
@@ -944,7 +1030,7 @@ function initControls () {
   $('#try-form').addEventListener('submit', e => {
     e.preventDefault()
     const lineNo = cursorLine()
-    const text = tryInput.value
+    const text = tryInput.value.normalize('NFC')
     if (!text.trim() || text.trim() === view.state.doc.line(lineNo + 1).text.trim()) return
     addVariant(lineNo, text)
     tryInput.select()
@@ -979,11 +1065,39 @@ function initControls () {
     updateHot()
   })
 
-  $('#download').addEventListener('click', () => {
-    const blob = new Blob([view.state.doc.toString()], { type: 'text/plain;charset=utf-8' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob); a.download = nomDeFichier(poeme.titre) + '.txt'; a.click()
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  $('#exporter').addEventListener('change', e => {
+    const quoi = e.target.value
+    e.target.value = ''
+    const nom = nomDeFichier(poeme.titre)
+    if (quoi === 'poeme') telecharger(view.state.doc.toString(), nom + '.txt', 'text/plain')
+    if (quoi === 'travail') telecharger(exporterTravail(etatDuTravail()), nom + '.atelier.json', 'application/json')
+    if (quoi === 'rapport') {
+      if (!analysis) { setStatus('Rien à exporter : le poème est vide ou pas encore analysé.', true); return }
+      telecharger(rapportTexte(analysis, {
+        titre: poeme.titre,
+        lignes: view.state.doc.toString().split('\n'),
+        lectures: transcriptions,
+        cadre: $('#frame').textContent,
+        calibration: calLabel(settings.calibration)
+      }), nom + '.rapport.txt', 'text/plain')
+    }
+    view.focus()
+  })
+
+  // ---- exemples (config/exemples.yml) ----
+  fetch('/api/exemples', { headers: { Accept: 'application/json' } }).then(r => r.json()).then(j => {
+    exemples = Array.isArray(j.exemples) ? j.exemples : []
+    const sel = $('#exemples')
+    for (const ex of exemples) sel.append(new Option(ex.auteur ? `${ex.titre} — ${ex.auteur}` : ex.titre, String(ex.id)))
+    sel.hidden = !exemples.length
+  }).catch(() => { $('#exemples').hidden = true })
+  $('#exemples').addEventListener('change', e => {
+    const ex = exemples.find(x => String(x.id) === e.target.value)
+    e.target.value = ''
+    if (!ex || !abandonner()) return
+    chargerTexte(ex.texte, {}, { titre: ex.auteur ? `${ex.titre} — ${ex.auteur}` : ex.titre })
+    if (ex.mode && ex.mode !== settings.mode) { settings.mode = ex.mode; frameChanged() }
+    view.focus()
   })
 
   // ---- poème en cours (gardé dans ce navigateur seulement) ----
@@ -997,9 +1111,16 @@ function initControls () {
     const f = e.target.files[0]
     e.target.value = ''
     if (!f) return
-    if (f.size > 64 * 1024) { setStatus('Fichier trop gros pour un poème (64 Ko au plus).', true); return }
+    if (f.size > 256 * 1024) { setStatus('Fichier trop gros pour un poème (256 Ko au plus).', true); return }
+    const contenu = await f.text()
+    if (/\.json$/i.test(f.name) || contenu.trimStart().startsWith('{')) {
+      let travail
+      try { travail = lireTravail(contenu) } catch (err) { setStatus('Fichier refusé : ' + err.message, true); return }
+      if (abandonner()) chargerTravail(travail)
+      return
+    }
     if (!abandonner()) return
-    const texte = (await f.text()).replace(/\r\n?/g, '\n')
+    const texte = contenu.replace(/\r\n?/g, '\n').normalize('NFC')
     chargerTexte(texte, {}, { titre: f.name.replace(/\.[^.]*$/, '') })
   })
   $('#poeme-titre').addEventListener('click', () => {
@@ -1029,8 +1150,59 @@ function initControls () {
 // poème en cours
 // ---------------------------------------------------------------------------
 
-// Sans compte, le poème ne quitte pas le navigateur : il est gardé dans le
-// localStorage à chaque frappe ; Télécharger en fait un fichier .txt.
+// Le poème ne quitte pas le navigateur : il est gardé dans le localStorage à
+// chaque frappe ; Exporter en fait un fichier (poème, travail complet,
+// rapport), que Ouvrir sait reprendre.
+
+let exemples = [] // GET /api/exemples
+
+function telecharger (contenu, nom, type) {
+  const blob = new Blob([contenu], { type: type + ';charset=utf-8' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob); a.download = nom; a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+
+// Tout ce qu'il faut pour reprendre la session ailleurs ou plus tard.
+function etatDuTravail () {
+  const texte = view.state.doc.toString()
+  const vers = new Set(texte.split('\n').map(l => l.trim()))
+  return {
+    titre: poeme.titre,
+    texte,
+    lectures: Object.fromEntries(Object.entries(transcriptions).filter(([t]) => vers.has(t))),
+    versions: variants,
+    reglages: { mode: settings.mode, registre: settings.registre, calibration: settings.calibration, poids: settings.weights },
+    calibrationImportee: importeeChoisie() || null
+  }
+}
+
+// Reprend un travail lu par lireTravail : texte, lectures, versions,
+// réglages et, s'il y a lieu, la calibration importée (ajoutée si ce
+// navigateur ne l'a pas déjà).
+function chargerTravail (t) {
+  chargerTexte(t.texte, t.lectures, { titre: t.titre })
+  variants = t.versions; saveVariants()
+  const r = t.reglages
+  if (r.mode) settings.mode = r.mode
+  if (r.registre) settings.registre = r.registre
+  if (r.poids) settings.weights = { ...settings.weights, ...r.poids }
+  if (t.calibrationImportee) {
+    const meme = importees.find(c => JSON.stringify(c.stats) === JSON.stringify(t.calibrationImportee.stats) && c.n === t.calibrationImportee.n)
+    if (meme) settings.calibration = meme.key
+    else {
+      const key = 'importee:' + Date.now().toString(36)
+      importees.push({ key, ...t.calibrationImportee }); saveImportees()
+      settings.calibration = key
+    }
+  } else if (r.calibration && toutesCalibrations().some(c => c.key === r.calibration)) {
+    settings.calibration = r.calibration
+  }
+  frameChanged()
+  renderLine()
+  view.dispatch({ effects: refreshDecos.of(null) })
+  setStatus(`« ${t.titre || 'Sans titre'} » repris.`)
+}
 
 let chargement = false // vrai pendant le remplacement du texte (pas une frappe)
 
@@ -1046,7 +1218,7 @@ const nomDeFichier = (titre) => (titre || 'poeme').normalize('NFKD').replace(/\p
 // Vrai si l'on peut remplacer le poème en cours (vide, ou accord).
 function abandonner () {
   return !view.state.doc.toString().trim() ||
-    confirm(`Remplacer « ${poeme.titre || 'Sans titre'} » ? Il n'est gardé que dans ce navigateur : téléchargez-le d'abord pour le conserver.`)
+    confirm(`Remplacer « ${poeme.titre || 'Sans titre'} » ? Il n'est gardé que dans ce navigateur : exportez-le d'abord pour le conserver.`)
 }
 
 function chargerTexte (texte, lues, p) {

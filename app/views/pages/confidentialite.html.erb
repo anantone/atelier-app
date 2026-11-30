@@ -1,0 +1,42 @@
+<% content_for :title, "Confidentialité — Atelier" %>
+<%= render "entete" %>
+<main class="page-texte">
+  <h2>Confidentialité</h2>
+  <p><b>En bref :</b> l'atelier ne garde pas vos poèmes, ne vous demande aucun compte, ne pose aucun cookie et ne
+    fait appel à aucun service tiers.</p>
+
+  <h3>Ce que reçoit le serveur</h3>
+  <p>À chaque analyse, votre navigateur envoie le texte du poème, les lectures que vous avez corrigées, les
+    réglages et, si vous en avez importé une, les chiffres de votre calibration (pas le nom que vous lui avez
+    donné). Le serveur les analyse et les oublie aussitôt : ils ne sont écrits ni dans une base de données, ni
+    dans un fichier, ni dans les journaux.</p>
+
+  <h3>Ce qui reste dans votre navigateur</h3>
+  <p>Le poème en cours, ses versions, ses lectures corrigées, vos réglages et vos calibrations importées sont
+    gardés dans le stockage local de votre navigateur (<code>localStorage</code>), sur votre appareil
+    seulement. Pour les effacer : « Nouveau », « supprimer » sur une calibration, ou l'effacement des données du
+    site dans votre navigateur. Pour les garder ailleurs : le menu Exporter.</p>
+
+  <h3>Votre adresse IP</h3>
+  <p>Comme tout site, le serveur reçoit l'adresse IP de votre connexion. Il s'en sert pour limiter le nombre et
+    la durée des analyses (chaque analyse coûte du calcul) : les compteurs n'enregistrent qu'une empreinte
+    chiffrée de l'adresse, pas l'adresse elle-même, et sont effacés au plus tard au bout d'un jour. Les journaux
+    techniques du serveur (heure, page demandée, durée, erreurs) ne portent qu'une adresse tronquée
+    (par exemple 192.0.2.0/24) et sont gardés <%= mention(@mentions[:duree_journaux]) %>.</p>
+  <p>Base légale : l'intérêt légitime à faire fonctionner le service et à le protéger des abus
+    (RGPD, art. 6.1.f).</p>
+
+  <h3>Cookies, mesure d'audience, tiers</h3>
+  <p>Aucun cookie. Aucune mesure d'audience, aucune publicité, aucun réseau social. Les polices, scripts et
+    feuilles de style sont servis par l'atelier lui-même : votre navigateur ne contacte aucun autre site.</p>
+
+  <h3>Hébergement</h3>
+  <p>Hébergeur : <%= mention(@mentions[:hebergeur]) %>. Les données ne quittent pas l'Union européenne.</p>
+
+  <h3>Responsable et contact</h3>
+  <p>Responsable : <%= mention(@mentions[:responsable]) %>. Contact : <%= mention(@mentions[:contact]) %>.</p>
+  <p>Vous avez le droit d'accéder aux données qui vous concernent, de les faire rectifier ou effacer, et de vous
+    opposer à leur traitement. L'atelier ne gardant rien qui permette de vous identifier, il n'y a en général
+    rien à vous communiquer ni à effacer ; écrivez au contact ci-dessus pour toute question. Vous pouvez aussi
+    adresser une réclamation à la <a href="https://www.cnil.fr">CNIL</a>.</p>
+</main>

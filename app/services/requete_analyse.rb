@@ -1,12 +1,15 @@
 # frozen_string_literal: true
 
-# Paramètres d'une analyse (ou d'un essai de versions), vérifiés et nettoyés
-# avant d'atteindre espeak-ng : tailles bornées (l'analyse coûte du CPU),
-# valeurs sur liste blanche, caractères de contrôle et de format remplacés.
+# Paramètres d'une analyse (ou d'un essai de versions), vérifiés avant
+# d'atteindre espeak-ng : tailles bornées (l'analyse coûte du CPU), valeurs et
+# caractères sur liste blanche.
 #
-# Les caractères retirés sont remplacés par une espace, jamais supprimés : les
-# positions de caractères renvoyées par l'analyse doivent rester celles du
-# texte de l'éditeur.
+# L'atelier ne lit que le français : un vers ne contient que les lettres du
+# français, des espaces et la ponctuation courante ; tout autre caractère
+# (chiffre, emoji, autre alphabet, caractère de contrôle ou invisible) est
+# refusé avec un message qui dit lequel et où, plutôt que nettoyé en silence.
+# Tous les caractères permis tiennent dans une unité UTF-16 : les positions
+# renvoyées par l'analyse sont aussi celles de l'éditeur (JavaScript).
 class RequeteAnalyse
   # Demande mal formée (422).
   class Invalide < StandardError; end
@@ -28,12 +31,26 @@ class RequeteAnalyse
   MODES = %w[auto classique contemporain].freeze
   REGISTRES = %w[soutenu parle].freeze
 
-  # Contrôle (sauf tabulation, traitée à part), format (zéro-largeur,
-  # marques de direction…), substituts isolés, usage privé, non attribués.
-  INDESIRABLES = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}]/
+  # Lettres du français (forme composée, NFC : l'éditeur normalise),
+  # espaces (dont insécables, fine comprise) et ponctuation courante.
+  LETTRES = "a-zA-ZàâäæçéèêëîïôöœùûüÿÀÂÄÆÇÉÈÊËÎÏÔÖŒÙÛÜŸ"
+  ESPACES = " \t\u00A0\u202F\u2009"
+  PONCTUATION = ".,;:!?…'’‘\"«»“”()\\[\\]/*\\-‐‑–—"
+  HORS_VERS = /[^#{LETTRES}#{ESPACES}#{PONCTUATION}]/o
+  # Un mot (lettres liées par apostrophes et traits d'union) de plus de
+  # MOT_MAX caractères n'existe pas en français et coûte cher à phonétiser
+  # (mesuré : 300 voyelles d'affilée ≈ 1,8 s pour un seul vers).
+  MOT_MAX = 40
+  MOT_TROP_LONG = /[#{LETTRES}'’‘\-‐‑]{#{MOT_MAX + 1},}/o
 
-  attr_reader :lignes, :mode, :registre, :calibration, :poids, :transcriptions,
-              :focus, :ligne, :candidats
+  # Lecture corrigée : l'alphabet phonétique (API) du français tel que le
+  # sort scansion, le tilde combinant des nasales, et les séparateurs que
+  # scansion accepte (- | / espaces ˈ ˌ ').
+  LETTRES_API = "abdefgijklmnopstuvwyzɑɛɔøœəʁʃʒɲŋɥɡʀrxhãẽĩõũ\u0303ː"
+  HORS_LECTURE = /[^#{LETTRES_API}\-|\/ ˈˌ']/o
+
+  attr_reader :lignes, :mode, :registre, :calibration, :calibration_importee, :poids,
+              :transcriptions, :focus, :ligne, :candidats
 
   # @param params [ActionController::Parameters, Hash] corps JSON de la demande
   # @param variantes [Boolean] vrai pour /api/variantes (ligne + candidats exigés)
@@ -43,6 +60,9 @@ class RequeteAnalyse
     @mode = choix(params["mode"], MODES, "auto")
     @registre = choix(params["registre"], REGISTRES, "soutenu")
     @calibration = choix(params["calibration"], Analyseur::CALIBRATIONS, "reference")
+    if @calibration == "importee"
+      @calibration_importee = CalibrationImportee.depuis_compacte(params["calibration_importee"]).pour_claudel
+    end
     @poids = lire_poids(params["weights"])
     @transcriptions = lire_transcriptions(params["transcriptions"])
     @focus = indice(params["focus"])
@@ -64,7 +84,9 @@ class RequeteAnalyse
     raise Invalide, "lignes manquantes" unless valeur.is_a?(Array)
     raise TropGrande, "poème trop long : #{VERS_MAX} lignes au plus" if valeur.size > VERS_MAX
 
-    lignes = valeur.map { |l| texte(l, CARACTERES_PAR_VERS, "vers trop long : #{CARACTERES_PAR_VERS} caractères au plus") }
+    lignes = valeur.each_with_index.map do |l, i|
+      texte(l, CARACTERES_PAR_VERS, "ligne #{i + 1}", hors: HORS_VERS)
+    end
     if lignes.sum(&:length) > CARACTERES_MAX
       raise TropGrande, "poème trop long : #{CARACTERES_MAX} caractères au plus"
     end
@@ -76,11 +98,11 @@ class RequeteAnalyse
     raise Invalide, "versions manquantes" unless valeur.is_a?(Array)
     raise TropGrande, "trop de versions : #{CANDIDATS_MAX} au plus" if valeur.size > CANDIDATS_MAX
 
-    valeur.map { |c| texte(c, CARACTERES_PAR_VERS, "version trop longue : #{CARACTERES_PAR_VERS} caractères au plus") }
+    valeur.map { |c| texte(c, CARACTERES_PAR_VERS, "version « #{c.to_s.truncate(40)} »", hors: HORS_VERS) }
   end
 
-  # { texte du vers => lecture } ; les clés sont nettoyées comme les vers pour
-  # retrouver leur vers. Seules les lectures non vides sont gardées.
+  # { texte du vers => lecture }. Seules les lectures non vides sont gardées ;
+  # une clé qui n'est pas un vers permis ne peut viser aucun vers : ignorée.
   def lire_transcriptions(valeur)
     return {} if valeur.nil?
     raise Invalide, "lectures corrigées mal formées" unless valeur.is_a?(Hash)
@@ -89,8 +111,12 @@ class RequeteAnalyse
     valeur.each_with_object({}) do |(vers, lue), h|
       next unless lue.is_a?(String)
 
-      lue = texte(lue, LECTURE_MAX, "lecture corrigée trop longue").strip
-      h[texte(vers, CARACTERES_PAR_VERS, "vers trop long").strip] = lue unless lue.empty?
+      next unless vers.is_a?(String) && vers.length <= CARACTERES_PAR_VERS && vers.valid_encoding? &&
+                  !vers.match?(HORS_VERS)
+
+      lue = texte(lue, LECTURE_MAX, "lecture de « #{vers.strip.truncate(40)} »", hors: HORS_LECTURE,
+                  explication: "une lecture s'écrit en alphabet phonétique (API), syllabes séparées par « - »").strip
+      h[vers.tr("\t", " ").strip] = lue unless lue.empty?
     end
   end
 
@@ -127,15 +153,33 @@ class RequeteAnalyse
     n
   end
 
-  # Chaîne UTF-8 valide, bornée, sans caractère indésirable (chacun devient
-  # une espace, pour garder les positions).
-  def texte(valeur, max, message)
-    raise Invalide, "texte attendu" unless valeur.is_a?(String)
+  EXPLICATION_VERS = "l'atelier ne lit que le français : lettres, espaces et ponctuation courante"
+
+  # Chaîne UTF-8 valide, bornée, sans caractère hors de la liste +hors+ ; les
+  # tabulations deviennent des espaces (même longueur).
+  # @param ou [String] où est le texte, pour le message (« ligne 3 »)
+  def texte(valeur, max, ou, hors:, explication: EXPLICATION_VERS)
+    raise Invalide, "#{ou} : texte attendu" unless valeur.is_a?(String)
 
     s = valeur.dup.force_encoding(Encoding::UTF_8)
-    s = s.scrub(" ") unless s.valid_encoding?
-    raise TropGrande, message if s.length > max
+    raise Invalide, "#{ou} : encodage invalide (UTF-8 attendu)" unless s.valid_encoding?
+    raise TropGrande, "#{ou} : trop long (#{max} caractères au plus)" if s.length > max
 
-    s.tr("\t", " ").gsub(INDESIRABLES, " ")
+    if (c = s[hors])
+      raise Invalide, "#{ou} : #{decrire(c)} n'est pas permis — #{c.match?(/\d/) ? "écrivez les nombres en toutes lettres" : explication}"
+    end
+    if hors == HORS_VERS && (mot = s[MOT_TROP_LONG])
+      raise Invalide, "#{ou} : mot trop long (« #{mot.truncate(20)} », #{MOT_MAX} caractères au plus)"
+    end
+
+    s.tr("\t", " ")
+  end
+
+  # « 🌹 », ou le nom du point de code pour un caractère invisible.
+  def decrire(c)
+    return "le chiffre « #{c} »" if c.match?(/\d/)
+    return "le caractère « #{c} »" unless c.match?(/[\p{C}\p{Z}\p{M}]/)
+
+    format("le caractère invisible U+%04X", c.ord)
   end
 end

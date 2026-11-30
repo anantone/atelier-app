@@ -42,9 +42,10 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .bar h1 { font: 600 18px var(--serif); margin: 0; letter-spacing: .02em; }
 .bar h1 a { color: inherit; text-decoration: none; }
-.controls { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+.controls { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
 .controls label { display: flex; gap: 6px; align-items: center; color: var(--muted); }
-.frame { margin-left: auto; color: var(--muted); text-decoration: none; font-size: 12px; border: 1px dashed var(--line); border-radius: 6px; padding: 3px 8px; }
+.frame { margin-left: auto; color: var(--muted); text-decoration: none; font-size: 12px; border: 1px dashed var(--line); border-radius: 6px; padding: 3px 8px;
+  flex: 0 1 auto; min-width: 12em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .frame:hover { border-color: var(--accent); color: var(--ink); }
 .frame b { color: var(--ink); font-weight: 500; }
 body.settings #file-controls { visibility: hidden; }
@@ -204,3 +205,26 @@ button.poeme-titre { color: var(--ink); text-decoration: none; cursor: pointer; 
   .sidebar { border-left: 0; border-top: 1px solid var(--line); }
   #editor { padding: 16px; }
 }
+
+/* import d'une calibration (Réglages) */
+.import-cal { margin-top: 12px; }
+.import-cal p { margin: 6px 0 0; }
+#cal-statut.error { color: var(--neg); }
+/* menus Exemples et Exporter : la largeur de leur intitulé, pas de leur plus
+   longue option */
+#file-controls select { width: 8.5em; }
+/* en largeur, l'en-tête tient sur une ligne : le résumé du cadre se coupe */
+@media (min-width: 901px) {
+  .bar, .controls { flex-wrap: nowrap; }
+  .bar > * { flex-shrink: 0; }
+  .bar > .frame { flex-shrink: 1; }
+}
+
+/* pages À propos et Confidentialité */
+.pages-liens { margin-left: auto; font-size: 13px; }
+.page-texte { max-width: 70ch; margin: 0 auto; padding: 24px 16px 48px; overflow: auto; line-height: 1.55; }
+.page-texte h2 { font: 600 24px var(--serif); }
+.page-texte h3 { font: 600 17px var(--serif); margin-top: 1.6em; }
+.page-texte a { color: var(--accent); }
+.page-texte mark { background: color-mix(in srgb, var(--neg) 25%, transparent); color: inherit; padding: 0 3px; }
+main.page-texte { display: block; flex: 1; min-height: 0; width: 100%; box-sizing: border-box; }

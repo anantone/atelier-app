@@ -1,0 +1,53 @@
+# Poèmes d'exemple proposés dans le menu « Exemples » de l'éditeur.
+#
+# Un exemple : titre, auteur, texte (un vers par ligne, une ligne vide entre
+# les strophes) ; facultatif : mode (auto, classique, contemporain), source.
+# Le texte doit passer les mêmes vérifications qu'une analyse (lettres du
+# français et ponctuation courante, pas de chiffres, 200 vers au plus) :
+# test/services/exemples_test.rb le vérifie. Domaine public, ou avec l'accord
+# de l'auteur.
+
+- titre: L'Invitation au voyage (première strophe)
+  auteur: Charles Baudelaire
+  source: Les Fleurs du mal, 1857
+  texte: |
+    Mon enfant, ma sœur,
+    Songe à la douceur
+    D'aller là-bas vivre ensemble !
+    Aimer à loisir,
+    Aimer et mourir
+    Au pays qui te ressemble !
+    Les soleils mouillés
+    De ces ciels brouillés
+    Pour mon esprit ont les charmes
+    Si mystérieux
+    De tes traîtres yeux,
+    Brillant à travers leurs larmes.
+
+    Là, tout n'est qu'ordre et beauté,
+    Luxe, calme et volupté.
+
+- titre: Chanson d'automne
+  auteur: Paul Verlaine
+  source: Poèmes saturniens, 1866
+  texte: |
+    Les sanglots longs
+    Des violons
+    De l'automne
+    Blessent mon cœur
+    D'une langueur
+    Monotone.
+
+    Tout suffocant
+    Et blême, quand
+    Sonne l'heure,
+    Je me souviens
+    Des jours anciens
+    Et je pleure ;
+
+    Et je m'en vais
+    Au vent mauvais
+    Qui m'emporte
+    Deçà, delà,
+    Pareil à la
+    Feuille morte.
