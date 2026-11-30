@@ -1094,16 +1094,28 @@ function initControls () {
   $('#exemples').addEventListener('change', e => {
     const ex = exemples.find(x => String(x.id) === e.target.value)
     e.target.value = ''
-    if (!ex || !abandonner()) return
+    if (!ex) return
+    garderPrecedent()
     chargerTexte(ex.texte, {}, { titre: ex.auteur ? `${ex.titre} — ${ex.auteur}` : ex.titre })
-    if (ex.mode && ex.mode !== settings.mode) { settings.mode = ex.mode; frameChanged() }
+    // chaque exemple se lit dans son régime et se compare au corpus qui lui
+    // correspond (config/exemples.yml)
+    settings.mode = ex.mode || 'auto' // sans régime précisé : détection, comme les calibrations
+    if (ex.calibration && calibrations.some(c => c.key === ex.calibration)) settings.calibration = ex.calibration
+    frameChanged()
+    if (!$('#settings-view').hidden) renderSettings()
     view.focus()
   })
 
   // ---- poème en cours (gardé dans ce navigateur seulement) ----
   $('#nouveau').addEventListener('click', () => {
-    if (!abandonner()) return
+    garderPrecedent()
     chargerTexte('', {}, { titre: '' })
+    // un poème qu'on écrit se compare d'abord à la poésie d'aujourd'hui
+    // (régime détecté, calibration contemporaine), quel que soit le cadre
+    // laissé par un exemple ; le registre reste celui choisi
+    settings.mode = 'auto'
+    settings.calibration = 'reference'
+    frameChanged()
     view.focus()
   })
   $('#ouvrir').addEventListener('click', () => $('#fichier').click())
@@ -1116,13 +1128,16 @@ function initControls () {
     if (/\.json$/i.test(f.name) || contenu.trimStart().startsWith('{')) {
       let travail
       try { travail = lireTravail(contenu) } catch (err) { setStatus('Fichier refusé : ' + err.message, true); return }
-      if (abandonner()) chargerTravail(travail)
+      garderPrecedent()
+      chargerTravail(travail)
       return
     }
-    if (!abandonner()) return
+    garderPrecedent()
     const texte = contenu.replace(/\r\n?/g, '\n').normalize('NFC')
     chargerTexte(texte, {}, { titre: f.name.replace(/\.[^.]*$/, '') })
   })
+  $('#revenir').addEventListener('click', revenir)
+  afficherRevenir()
   $('#poeme-titre').addEventListener('click', () => {
     const titre = prompt('Titre du poème :', poeme.titre || '')
     if (titre == null) return
@@ -1215,10 +1230,58 @@ function renderPoemeTitre () {
 const nomDeFichier = (titre) => (titre || 'poeme').normalize('NFKD').replace(/\p{Mn}/gu, '')
   .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'poeme'
 
-// Vrai si l'on peut remplacer le poème en cours (vide, ou accord).
-function abandonner () {
-  return !view.state.doc.toString().trim() ||
-    confirm(`Remplacer « ${poeme.titre || 'Sans titre'} » ? Il n'est gardé que dans ce navigateur : exportez-le d'abord pour le conserver.`)
+// Pas de confirmation avant de remplacer le poème (Nouveau, Ouvrir,
+// Exemples) : le poème remplacé est gardé, avec ses lectures, ses versions
+// et son cadre, et « revenir à … » dans la barre d'état le rétablit. Revenir
+// échange les deux poèmes : rien ne se perd, on peut aller et venir.
+
+function instantane () {
+  return {
+    titre: poeme.titre,
+    texte: view.state.doc.toString(),
+    lectures: transcriptions,
+    versions: Object.fromEntries(variants),
+    cadre: { mode: settings.mode, registre: settings.registre, calibration: settings.calibration }
+  }
+}
+
+// Garde le poème en cours avant qu'il soit remplacé, sauf s'il est vide ou
+// si c'est un exemple intact (le menu le redonne) : ainsi, parcourir les
+// exemples les uns après les autres ne fait pas perdre son propre poème.
+function garderPrecedent () {
+  const avant = instantane()
+  if (!avant.texte.trim()) return
+  const exempleIntact = exemples.some(ex => ex.texte.trim() === avant.texte.trim()) &&
+    !Object.keys(avant.lectures).length && !Object.values(avant.versions).some(l => l.length)
+  if (exempleIntact) return
+  store.set('precedent', avant)
+  afficherRevenir()
+}
+
+function afficherRevenir () {
+  const p = store.get('precedent', null)
+  const bouton = $('#revenir')
+  bouton.hidden = !(p && typeof p.texte === 'string')
+  if (!bouton.hidden) bouton.textContent = `↩ revenir à « ${p.titre || 'Sans titre'} »`
+}
+
+function revenir () {
+  const p = store.get('precedent', null)
+  if (!p || typeof p.texte !== 'string') return
+  const courant = instantane()
+  chargerTexte(p.texte, p.lectures || {}, { titre: p.titre || '' })
+  variants = new Map(Object.entries(p.versions || {}).map(([k, v]) => [Number(k), v])); saveVariants()
+  if (p.cadre) {
+    if (p.cadre.mode) settings.mode = p.cadre.mode
+    if (p.cadre.registre) settings.registre = p.cadre.registre
+    if (p.cadre.calibration && toutesCalibrations().some(c => c.key === p.cadre.calibration)) settings.calibration = p.cadre.calibration
+  }
+  frameChanged()
+  renderLine()
+  view.dispatch({ effects: refreshDecos.of(null) })
+  if (courant.texte.trim()) store.set('precedent', courant); else store.set('precedent', null)
+  afficherRevenir()
+  view.focus()
 }
 
 function chargerTexte (texte, lues, p) {

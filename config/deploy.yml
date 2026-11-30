@@ -5,13 +5,10 @@ service: atelier_app
 image: atelier_app
 
 # Deploy to these servers.
+# VPS SSDNodes, Amsterdam (2 vCPU, 8 Go).
 servers:
   web:
-    - 192.168.0.1
-  # job:
-  #   hosts:
-  #     - 192.168.0.1
-  #   cmd: bin/jobs
+    - 63.250.54.125
 
 # Enable SSL auto certification via Let's Encrypt and allow for multiple apps on a single web server.
 # If used with Cloudflare, set encryption mode in SSL/TLS setting to "Full" to enable CF-to-app encryption.
@@ -20,13 +17,29 @@ servers:
 #
 # Don't use this when deploying to multiple web servers (then you have to terminate SSL at your load balancer).
 #
-# proxy:
-#   ssl: true
-#   host: app.example.com
+# HTTPS par Let's Encrypt. kamal-proxy journalise chaque requête (IP
+# comprise) sans option pour l'éviter : on ne lui fait journaliser aucun
+# en-tête en plus, et la durée de ses journaux est bornée sur le serveur
+# (docs/plan.md, étape 6).
+proxy:
+  ssl: true
+  host: atelier-poetique.org
+  logging:
+    request_headers: []
+    response_headers: []
+  # journaux du proxy par journald, dont la durée est bornée sur le serveur
+  # (MaxRetentionSec) ; pas de max-size, que journald ne connaît pas
+  run:
+    log_max_size: ""
+    options:
+      log-driver: journald
 
-# Where you keep your container images.
+# Journaux de l'application par journald aussi (même durée de conservation).
+logging:
+  driver: journald
+
+# Registre local : Kamal pousse l'image par SSH, sans service tiers.
 registry:
-  # Alternatives: hub.docker.com / registry.digitalocean.com / ghcr.io / ...
   server: localhost:5555
 
   # Needed for authenticated registries.
@@ -41,15 +54,12 @@ env:
   secret:
     - RAILS_MASTER_KEY
   clear:
-    # Run the Solid Queue Supervisor inside the web server's Puma process to do jobs.
-    # When you start using multiple servers, you should split out job processing to a dedicated machine.
-    SOLID_QUEUE_IN_PUMA: true
-
-    # Set number of processes dedicated to Solid Queue (default: 1)
-    # JOB_CONCURRENCY: 3
-
-    # Set number of cores available to the application on each server (default: 1).
-    # WEB_CONCURRENCY: 2
+    # un processus par cœur (2 vCPU) : l'analyse (espeak) se fait une à la
+    # fois par processus
+    WEB_CONCURRENCY: 2
+    # Thruster ne journalise pas les requêtes (IP complètes) : seuls restent
+    # les journaux de Rails, IP tronquée (config/initializers/journaux.rb)
+    LOG_REQUESTS: false
 
     # Match this to any external database server to configure Active Record correctly
     # Use atelier_app-db for a db accessory server on same machine via local kamal docker network.
@@ -85,7 +95,7 @@ builder:
   #
   # # Pass arguments and secrets to the Docker build process
   # args:
-  #   RUBY_VERSION: 4.0.1
+  #   RUBY_VERSION: 4.0.10
   # secrets:
   #   - GITHUB_TOKEN
   #   - RAILS_MASTER_KEY

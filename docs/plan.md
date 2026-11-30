@@ -144,17 +144,35 @@ et bloque son worker pendant ce temps.
 
 ### 6. Mise en ligne
 
-- Déploiement sur le VPS (Kamal ou systemd + Caddy/Thruster, HTTPS),
-  `espeak-ng` installé sur l'hôte ou dans l'image.
+Fait (2026-11-30) :
+
+- Ruby 4.0.10 (CVE-2026-132825 sur 4.0.1, signalée par Brakeman) :
+  `.ruby-version`, `Dockerfile`.
+- `Dockerfile` : `libespeak-ng1` et `espeak-ng-data` dans l'image.
+- Solid Queue et Solid Cable retirés (ni tâches de fond ni websockets) ;
+  Action Cable n'est plus chargé ; Solid Cache reste pour les compteurs de
+  débit.
+- `config/deploy.yml` : `WEB_CONCURRENCY` (un worker par cœur),
+  `LOG_REQUESTS: false` (Thruster ne journalise plus les requêtes).
+- Page Confidentialité : le proxy (kamal-proxy) journalise chaque requête
+  avec l'IP complète, sans option documentée pour l'éviter ; la page le dit.
+
+Reste :
+
+- `config/deploy.yml` : IP du VPS, nom de domaine (section `proxy:`,
+  `ssl: true`), registre d'images. `request_headers: []` dans
+  `proxy.logging` est à vérifier (la documentation ne montre que des listes
+  non vides ; par défaut, User-Agent est journalisé).
+- Serveur : Docker ; journaux de tous les conteneurs (proxy compris) bornés
+  dans le temps, conformément à `duree_journaux` de `config/atelier.yml` :
+  `/etc/docker/daemon.json` → `{"log-driver": "journald"}`, et dans
+  `/etc/systemd/journald.conf` → `MaxRetentionSec=28day` (puis redémarrer
+  journald et Docker). La rotation par taille seule (`log_max_size`) ne
+  borne pas la durée.
 - Base SQLite réduite au cache (compteurs de débit) : rien à sauvegarder.
-  Solid Queue et Solid Cable inutiles sans comptes ni courriels : à retirer.
-- Derrière le proxy (Caddy, Thruster) : transmettre `X-Forwarded-Proto` et
-  `Host` pour que `request.base_url` (vérification d'origine) et
-  `request.remote_ip` soient justes ; journaux du proxy sans IP complète,
-  même durée que ceux de Rails.
-- Remplir `config/atelier.yml`.
-- Page « À propos » : scansion, claudel, sources des calibrations, crédit
-  Malherbə (CC BY-NC-SA).
+- Derrière le proxy : `X-Forwarded-Proto` et `Host` transmis (vérification
+  d'origine, `request.remote_ip`) : à vérifier une fois en ligne.
+- Commiter, puis `bin/kamal setup`.
 
 ## Sécurité, dès l'étape 1
 

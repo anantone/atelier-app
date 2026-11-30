@@ -1,15 +1,50 @@
 # Poèmes d'exemple proposés dans le menu « Exemples » de l'éditeur.
 #
 # Un exemple : titre, auteur, texte (un vers par ligne, une ligne vide entre
-# les strophes) ; facultatif : mode (auto, classique, contemporain), source.
-# Le texte doit passer les mêmes vérifications qu'une analyse (lettres du
-# français et ponctuation courante, pas de chiffres, 200 vers au plus) :
-# test/services/exemples_test.rb le vérifie. Domaine public, ou avec l'accord
-# de l'auteur.
+# les strophes), calibration (le corpus auquel le comparer : classique pour le
+# vers mesuré, Malherbə, XVIIe–XXe s. ; moderne pour le vers libre 1890–1928 ;
+# reference pour la poésie contemporaine) ; facultatifs : mode (auto,
+# classique, contemporain ; auto par défaut, comme les calibrations), source. Choisir un exemple règle le régime et la
+# calibration de l'éditeur sur les siens.
+# Relu à chaque modification, sans redémarrer le serveur. Le texte doit
+# passer les mêmes vérifications qu'une analyse (lettres du français et
+# ponctuation courante, pas de chiffres, 200 vers au plus) :
+# test/services/exemples_test.rb le vérifie. Domaine public, ou avec
+# l'accord de l'auteur.
 
-- titre: L'Invitation au voyage (première strophe)
+- titre: Mignonne, allons voir si la rose
+  auteur: Pierre de Ronsard
+  calibration: classique
+  source: Odes, I, 17 (« À Cassandre »), 1550 ; orthographe modernisée
+  mode: classique
+  texte: |
+    Mignonne, allons voir si la rose
+    Qui ce matin avait déclose
+    Sa robe de pourpre au soleil,
+    A point perdu cette vesprée
+    Les plis de sa robe pourprée,
+    Et son teint au vôtre pareil.
+
+    Las ! voyez comme en peu d'espace,
+    Mignonne, elle a dessus la place,
+    Las ! las ! ses beautés laissé choir !
+    Ô vraiment marâtre Nature,
+    Puisqu'une telle fleur ne dure
+    Que du matin jusques au soir !
+
+    Donc, si vous me croyez, mignonne,
+    Tandis que votre âge fleuronne
+    En sa plus verte nouveauté,
+    Cueillez, cueillez votre jeunesse :
+    Comme à cette fleur la vieillesse
+    Fera ternir votre beauté.
+
+- titre: L'Invitation au voyage
   auteur: Charles Baudelaire
+  calibration: classique
   source: Les Fleurs du mal, 1857
+  # mètre classique (5 + 5 + 7) : diérèses (mysté-ri-eux) et e comptés
+  mode: classique
   texte: |
     Mon enfant, ma sœur,
     Songe à la douceur
@@ -27,9 +62,43 @@
     Là, tout n'est qu'ordre et beauté,
     Luxe, calme et volupté.
 
+    Des meubles luisants,
+    Polis par les ans,
+    Décoreraient notre chambre ;
+    Les plus rares fleurs
+    Mêlant leurs odeurs
+    Aux vagues senteurs de l'ambre,
+    Les riches plafonds,
+    Les miroirs profonds,
+    La splendeur orientale,
+    Tout y parlerait
+    À l'âme en secret
+    Sa douce langue natale.
+
+    Là, tout n'est qu'ordre et beauté,
+    Luxe, calme et volupté.
+
+    Vois sur ces canaux
+    Dormir ces vaisseaux
+    Dont l'humeur est vagabonde ;
+    C'est pour assouvir
+    Ton moindre désir
+    Qu'ils viennent du bout du monde.
+    — Les soleils couchants
+    Revêtent les champs,
+    Les canaux, la ville entière,
+    D'hyacinthe et d'or ;
+    Le monde s'endort
+    Dans une chaude lumière.
+
+    Là, tout n'est qu'ordre et beauté,
+    Luxe, calme et volupté.
+
 - titre: Chanson d'automne
   auteur: Paul Verlaine
+  calibration: classique
   source: Poèmes saturniens, 1866
+  mode: classique
   texte: |
     Les sanglots longs
     Des violons
@@ -51,3 +120,168 @@
     Deçà, delà,
     Pareil à la
     Feuille morte.
+
+- titre: Lorsque je serai mort
+  auteur: Francis Jammes
+  calibration: moderne
+  source: De l'Angélus de l'aube à l'Angélus du soir, 1898 ; texte de Wikisource (CC BY-SA 4.0)
+  texte: |
+    Lorsque je serai mort, toi qui as des yeux bleus
+    couleur de ces petits coléoptères bleu de feu
+    des eaux, petite jeune fille que j’ai bien aimée
+    et qui as l’air d’un iris dans les fleurs animées,
+    tu viendras me prendre doucement par la main.
+    Tu me mèneras sur ce petit chemin.
+    Tu ne seras pas nue, mais, ô ma rose,
+    ton col chaste fleurira dans ton corsage mauve.
+    Nous ne nous baiserons même pas au front.
+    Mais, la main dans la main, le long des fraîches ronces
+    où la grise araignée file des arcs-en-ciel,
+    nous ferons un silence aussi doux que du miel ;
+    et, par moment, quand tu me sentiras plus triste,
+    tu presseras plus fort sur ma main ta main fine
+    — et, tous les deux, émus comme des lilas sous l’orage,
+    nous ne comprendrons pas… nous ne comprendrons pas…
+
+- titre: Le Pont Mirabeau
+  auteur: Guillaume Apollinaire
+  calibration: classique
+  source: Alcools, 1913
+  # mètre régulier (décasyllabes, 4 + 6) : la diction contemporaine ferait
+  # tomber des e comptés (« Passent les jours… » en 8 syllabes)
+  mode: classique
+  texte: |
+    Sous le pont Mirabeau coule la Seine
+          Et nos amours
+       Faut-il qu'il m'en souvienne
+    La joie venait toujours après la peine
+
+          Vienne la nuit sonne l'heure
+          Les jours s'en vont je demeure
+
+    Les mains dans les mains restons face à face
+          Tandis que sous
+       Le pont de nos bras passe
+    Des éternels regards l'onde si lasse
+
+          Vienne la nuit sonne l'heure
+          Les jours s'en vont je demeure
+
+    L'amour s'en va comme cette eau courante
+          L'amour s'en va
+       Comme la vie est lente
+    Et comme l'Espérance est violente
+
+          Vienne la nuit sonne l'heure
+          Les jours s'en vont je demeure
+
+    Passent les jours et passent les semaines
+          Ni temps passé
+       Ni les amours reviennent
+    Sous le pont Mirabeau coule la Seine
+
+          Vienne la nuit sonne l'heure
+          Les jours s'en vont je demeure
+
+- titre: Tant que vous voudrez, mon général !
+  auteur: Paul Claudel
+  calibration: moderne
+  source: Trois poëmes de guerre, 1915 ; texte de Wikisource (CC BY-SA 4.0)
+  texte: |
+    Dix fois qu’on attaque là-dedans, « avec résultat purement local. »
+
+    Il faut y aller une fois de plus ? Tant que vous voudrez, mon Général !
+
+    Une cigarette d’abord. Un coup de vin, qu’il est bon ! Allons, mon vieux, à la tienne !
+
+    Y en a trop sur leurs jambes encore dans le trois cent soixante-dix-septième.
+
+    À la tienne, vieux frère ! Qu’est-ce que tu étais dans le civil, en ce temps drôle où ç’ qu’on était vivants ?
+
+    Coiffeur ? Moi, mon père est banquier et je crois bien qu’il s’appelait Legrand.
+
+    Boucher, marchand de fromages, curé, cultivateur, avocat, colporteur, coupeur de cuir,
+
+    Y a de tout dans la tranchée et ceux d’en face, ils vont voir ce qu’il en va sortir !
+
+    Tous frères comme des enfants tout nus, tous pareils comme des pommes.
+
+    C’est dans le civil qu’on était différents, dans le rang il n’y a plus que des hommes !
+
+    Plus de père ni de mère, plus d’âge, plus que le grade et que le numéro,
+
+    Plus rien que le camarade qui sait ce qu’il a à faire avec moi, pas trop tard et pas trop tôt.
+
+    Plus rien derrière moi que le deuxième échelon, avec moi que le travail à faire,
+
+    Plus rien devant moi que ma livraison à opérer dans l’assourdissement et le tonnerre !
+
+    Livraison de mon corps et de mon sang, livraison de mon âme à Dieu,
+
+    Livraison aux messieurs d’en face de cette chose dans ma main qui est pour eux !
+
+    (Tant qu’il y aura quelqu’un dans ma peau, tant qu’il y aura un cran à faire à sa ceinture,
+
+    Tant qu’il y aura le type en face qui me regarde dans la figure !)
+
+    Si la bombe fait de l’ouvrage, qu’est-ce que c’est qu’une âme humaine qui va sauter !
+
+    La baïonnette ? cette espèce de langue de fer qui me tire est plus droite et plus altérée !
+
+    Y a de tout dans la tranchée, attention au chef quand il va lever son fusil !
+
+    Et ce qui va sortir, c’est la France, terrible comme le Saint-Esprit !
+
+    Tant qu’il y aura ceux d’en face pour tenir ce qui est à nous sous la semelle de leurs bottes,
+
+    Tant qu’il y aura cette injustice, tant qu’il y aura cette force contre la justice qui est la plus forte,
+
+    Tant qu’il y aura quelqu’un qui n’accepte pas, tant qu’il y aura cette face vers la justice qui appelle,
+
+    Tant qu’il y aura un Français avec un éclat de rire pour croire dans les choses éternelles,
+
+    Tant qu’il y aura son avenir à plaquer sur la table, tant qu’il y aura sa vie à donner,
+
+    Sa vie et celle de tous les siens à donner, ma femme et mes petits enfants avec moi pour les donner,
+
+    Tant que pour arrêter un homme vivant il n’y aura que le feu et que le fer,
+
+    Tant qu’il y aura de la viande vivante de Français pour marcher à travers vos sacrés fils de fer,
+
+    Tant qu’il y aura un enfant de femme pour marcher à travers votre science et votre chimie,
+
+    Tant que l’honneur de la France avec nous luit plus clair que le soleil en plein midi,
+
+    Tant qu’il y aura ce grand pays derrière nous qui écoute et qui prie et qui fait silence,
+
+    Tant que notre vocation éternelle sera de vous marcher sur la panse,
+
+    Tant que vous voudrez, jusqu’à la gauche ! tant qu’il y en aura un seul ! Tant qu’il y en aura un de vivant, les vivants et les morts tous à la fois !
+
+    Tant que vous voudrez, mon général ! Ô France, tant que tu voudras !
+
+- titre: Les Pas
+  auteur: Paul Valéry
+  calibration: classique
+  source: Charmes, 1922
+  mode: classique
+  texte: |
+    Tes pas, enfants de mon silence,
+    Saintement, lentement placés,
+    Vers le lit de ma vigilance
+    Procèdent muets et glacés.
+
+    Personne pure, ombre divine,
+    Qu'ils sont doux, tes pas retenus !
+    Dieux !… tous les dons que je devine
+    Viennent à moi sur ces pieds nus !
+
+    Si, de tes lèvres avancées,
+    Tu prépares pour l'apaiser,
+    À l'habitant de mes pensées
+    La nourriture d'un baiser,
+
+    Ne hâte pas cet acte tendre,
+    Douceur d'être et de n'être pas,
+    Car j'ai vécu de vous attendre,
+    Et mon cœur n'était que vos pas.

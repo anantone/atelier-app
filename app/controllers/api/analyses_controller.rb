@@ -32,9 +32,11 @@ class Api::AnalysesController < Api::BaseController
   end
 
   # GET /api/exemples
+  # Pas de cache long : le navigateur redemande, le serveur répond 304 tant
+  # que la liste n'a pas changé (ETag).
   def exemples
-    expires_in 1.hour, public: true
-    render json: { exemples: Exemples.tous }
+    exemples = Exemples.tous
+    render json: { exemples: exemples } if stale?(etag: exemples, public: true)
   end
 
   # GET /api/calibrations

@@ -21,8 +21,10 @@
   <p>Comme tout site, le serveur reçoit l'adresse IP de votre connexion. Il s'en sert pour limiter le nombre et
     la durée des analyses (chaque analyse coûte du calcul) : les compteurs n'enregistrent qu'une empreinte
     chiffrée de l'adresse, pas l'adresse elle-même, et sont effacés au plus tard au bout d'un jour. Les journaux
-    techniques du serveur (heure, page demandée, durée, erreurs) ne portent qu'une adresse tronquée
-    (par exemple 192.0.2.0/24) et sont gardés <%= mention(@mentions[:duree_journaux]) %>.</p>
+    de l'application (heure, page demandée, durée, erreurs) ne portent qu'une adresse tronquée (par exemple
+    192.0.2.0/24). Le serveur frontal, qui reçoit les connexions et chiffre le trafic (HTTPS), journalise
+    chaque requête avec l'adresse complète, pour la sécurité du service. Tous ces journaux sont effacés au bout
+    de <%= mention(@mentions[:duree_journaux]) %> ; le texte de vos poèmes n'y figure jamais.</p>
   <p>Base légale : l'intérêt légitime à faire fonctionner le service et à le protéger des abus
     (RGPD, art. 6.1.f).</p>
 

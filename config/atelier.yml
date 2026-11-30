@@ -6,6 +6,6 @@ shared:
   # adresse de contact pour les questions sur les données
   contact: "antoine@bargel.org"
   # hébergeur du VPS, et pays (dans l'UE)
-  hebergeur: ""
+  hebergeur: "SSDNodes, Amsterdam (Pays-Bas)"
   # durée de conservation des journaux techniques du serveur
-  duree_journaux: "14 jours"
+  duree_journaux: "28 jours"
