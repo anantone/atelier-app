@@ -232,9 +232,28 @@ function renderIpa (vi) {
     if (si < v.syllables.length - 1) {
       const sep = document.createElement('span')
       const cesure = classique && v.cesure === si
-      if (settings.layers.rythme && (s.group_end || cesure)) { sep.className = 'gsep'; sep.textContent = cesure ? '‖' : '|' } else { sep.className = 'sep'; sep.textContent = '·' }
+      // césure au milieu d'un mot : aucun groupe ne peut s'y arrêter
+      const suivante = v.syllables[si + 1]
+      const dansUnMot = s.word != null && suivante && suivante.word === s.word
+      if (settings.layers.rythme && cesure && dansUnMot) {
+        sep.className = 'gsep cesure traversee'; sep.textContent = '‖'
+        const mot = v.words[s.word] ? v.words[s.word].surface : ''
+        sep.title = `Césure au milieu d'un mot (${mot}) : le groupe la traverse`
+        syls.append(sep)
+        return
+      } else if (settings.layers.rythme && cesure) {
+        // la césure est fixe (mètre) ; le groupe peut s'y arrêter (‖ plein)
+        // ou la traverser (‖ pâle) : un clic coupe ou réunit le groupe
+        sep.className = 'gsep cesure' + (s.group_end ? '' : ' traversee'); sep.textContent = '‖'
+        sep.title = s.group_end
+          ? 'Césure, où finit un groupe — cliquer pour que le groupe la traverse'
+          : 'Césure traversée par un groupe — cliquer pour y finir le groupe'
+      } else if (settings.layers.rythme && s.group_end) {
+        sep.className = 'gsep'; sep.textContent = '|'; sep.title = 'Fin de groupe — cliquer pour réunir les deux groupes'
+      } else {
+        sep.className = 'sep'; sep.textContent = '·'; sep.title = 'Cliquer pour couper le groupe ici'
+      }
       sep.dataset.vi = vi; sep.dataset.coupe = si
-      sep.title = s.group_end ? 'Cliquer pour réunir les deux groupes' : 'Cliquer pour couper le groupe ici'
       syls.append(sep)
     }
   })
@@ -330,7 +349,7 @@ function buildDecorations (state) {
         // group boundary drawn by CSS (::after), so no widget sits in the text
         const s = v.syllables[w.fin]
         const cesure = classique && v.cesure === w.fin
-        if (cesure) classes.push('gces'); else if (s && s.group_end) classes.push('gend')
+        if (cesure) classes.push('gces', ...(s && s.group_end ? [] : ['traversee'])); else if (s && s.group_end) classes.push('gend')
       }
       attrs.class = classes.join(' ')
       if (classes.length > 1 || style.length) items.push([from, to, Decoration.mark({ attributes: attrs })])

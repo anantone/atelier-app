@@ -4,8 +4,11 @@ require "rails/test_help"
 
 module ActiveSupport
   class TestCase
-    # Run tests in parallel with specified workers
-    parallelize(workers: :number_of_processors)
+    # Pas de tests en parallèle : Rails les répartit en processus forkés au-delà
+    # de 50 tests, et un fork hérite de l'état d'espeak-ng (phonemizer_ffi) et
+    # du verrou de l'Analyseur, ce qui bloque la suite. Elle tient en
+    # quelques secondes dans un seul processus.
+    parallelize(workers: 1)
 
     # Setup all fixtures in test/fixtures/*.yml for all tests in alphabetical order.
     fixtures :all

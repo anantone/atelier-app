@@ -284,7 +284,9 @@ class Analyseur
       # corrige à la main (scansion la relit, marques comprises)
       { line: line_idx, count: n, syllables: syllables, words: words, reading: analysis.notation_temps,
         signature: sig, regularity: Scansion::Rythme.score(sig),
-        cesure: (n.even? && n >= 2 ? (n / 2) - 1 : nil),
+        # syllabe après laquelle tombe la césure, comme scansion la place
+        # (6//6 de l'alexandrin, 4//4 de l'octosyllabe, en vers classique)
+        cesure: (Scansion::Accents::CESURES[n] if analysis.regime == :classique),
         avertissements: analysis.avertissements, impose: lues.key?(vi) }
     end
     [ data, syl_end ]
