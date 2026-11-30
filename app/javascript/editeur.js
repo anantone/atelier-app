@@ -1,0 +1,1070 @@
+import { EditorState, StateField, StateEffect } from '@codemirror/state'
+import {
+  EditorView, Decoration, keymap, layer, drawSelection, highlightActiveLine, placeholder, gutter, GutterMarker
+} from '@codemirror/view'
+import { history, defaultKeymap, historyKeymap } from '@codemirror/commands'
+
+// ---------------------------------------------------------------------------
+// settings & persistence
+// ---------------------------------------------------------------------------
+
+const PALETTE = ['#d1495b', '#2e86ab', '#e09f3e', '#3a9d5d', '#8e5ac8', '#d16ba5',
+  '#1b998b', '#c2662d', '#5c7cfa', '#8d6748', '#6a994e', '#b5179e']
+
+const store = {
+  get (key, fallback) {
+    try { const v = localStorage.getItem('atelier.' + key); return v == null ? fallback : JSON.parse(v) } catch { return fallback }
+  },
+  set (key, value) {
+    try { localStorage.setItem('atelier.' + key, JSON.stringify(value)) } catch { /* private mode */ }
+  }
+}
+
+const settings = Object.assign({
+  mode: 'auto',
+  registre: 'soutenu',
+  calibration: 'reference',
+  weights: { rimes: 1, echos: 0.5, insistances: 0.5, patterns_rythmiques: 1 },
+  layers: { voyelle: true, consonne: true, syllabe: true, rimes: true, rythme: true, ipa: true },
+  topk: 8,
+  tab: 'sons'
+}, store.get('settings', {}))
+const saveSettings = () => store.set('settings', settings)
+
+const DEFAULT_TEXT = `Mon enfant, ma sœur,
+Songe à la douceur
+D'aller là-bas vivre ensemble !
+`
+
+// ---------------------------------------------------------------------------
+// state shared between editor and sidebar
+// ---------------------------------------------------------------------------
+
+let analysis = null // last server analysis (matches the doc it was applied to)
+let index = null // derived lookup tables for the current analysis
+let hotRep = null // repetition id under the mouse
+let pinnedRep = null // repetition id clicked in the sidebar
+let baseline = store.get('baseline', null)
+let variants = new Map(Object.entries(store.get('variants', {})).map(([k, v]) => [Number(k), v])) // line number -> [text]
+let variantScores = null // { line, results }
+// poème en cours : titre, lectures corrigées à la main
+// { texte du vers => « syl-syl-… » }
+let poeme = store.get('poeme', { titre: '' })
+let transcriptions = store.get('transcriptions', {})
+const colorMaps = { sons: new Map(), rimes: new Map() } // stable form -> palette index
+
+const POSITION_LABELS = { fin_de_vers: 'fin de vers', cesure: 'césure', groupe: 'fin de groupe' }
+const CRIT_LABELS = { rimes: 'Rimes et rimes internes', echos: 'Échos de syllabes', insistances: 'Assonances et allitérations', patterns_rythmiques: 'Patterns rythmiques' }
+const CRIT_SHORT = { rimes: 'rimes', echos: 'échos', insistances: 'insistances', patterns_rythmiques: 'rythme' }
+// Poids par défaut : les rimes font la moitié des échos sonores, échos libres
+// et insistances un quart chacun ; le rythme pèse autant que les rimes.
+const POIDS_DEFAUT = { rimes: 1, echos: 0.5, insistances: 0.5, patterns_rythmiques: 1 }
+// réglages gardés avant le passage aux critères rimes / échos / insistances
+if (!('rimes' in settings.weights)) settings.weights = { ...POIDS_DEFAUT }
+if ('grappes' in settings.weights) {
+  settings.weights.insistances = settings.weights.grappes
+  delete settings.weights.grappes
+}
+let calibrations = [ // replaced by GET /api/calibrations
+  { key: 'reference', label: 'Contemporain (2012–2026)' }, { key: 'moderne', label: 'Moderne, vers libre (1890–1928)' },
+  { key: 'classique', label: 'Classique (Malherbə)' }
+]
+
+// The analysis frame (what the settings page decides). A reference score is
+// only comparable with scores computed in the same frame.
+const frameKey = () => JSON.stringify([settings.mode, settings.registre, settings.calibration,
+  Object.keys(CRIT_SHORT).map(k => Number(settings.weights[k] ?? 1))])
+const baselineComparable = () => !!(baseline && analysis && baseline.calibrated === analysis.calibrated &&
+  (baseline.frame ? baseline.frame === frameKey() : baseline.calibration === settings.calibration))
+
+const $ = (sel) => document.querySelector(sel)
+const metaContent = (name) => { const m = document.querySelector(`meta[name="${name}"]`); return m ? m.content : '' }
+
+// ---------------------------------------------------------------------------
+// lookup tables
+// ---------------------------------------------------------------------------
+
+function layerOf (rep) {
+  if (rep.type === 'phone') return rep.klass // voyelle | consonne
+  return 'syllabe' // syllabe | inversee
+}
+
+function typeLabel (rep) {
+  if (rep.type === 'phone') return rep.klass === 'voyelle' ? 'assonance' : 'allitération'
+  return rep.type === 'syllabe' ? 'syllabe' : 'syllabe inversée'
+}
+
+// Assigns palette colors to the shown repetitions, keeping colors stable
+// across edits for forms that stay on screen.
+function assignColors (map, reps) {
+  const keep = new Set(reps.map(r => r.key))
+  for (const k of [...map.keys()]) if (!keep.has(k)) map.delete(k)
+  const used = new Set(map.values())
+  for (const r of reps) {
+    if (map.has(r.key)) continue
+    const free = PALETTE.findIndex((_, i) => !used.has(i))
+    if (free < 0) break
+    map.set(r.key, free); used.add(free)
+  }
+  for (const r of reps) r.color = map.has(r.key) ? PALETTE[map.get(r.key)] : null
+}
+
+function buildIndex (a) {
+  const loc = [] // abs phone -> { vi, si, k }
+  a.verses.forEach((v, vi) => v.syllables.forEach((s, si) => s.phones.forEach((_, k) => { loc[s.start + k] = { vi, si, k } })))
+  const wordOfAbs = (abs) => { const l = loc[abs]; return l ? [l.vi, a.verses[l.vi].syllables[l.si].word] : null }
+
+  const reps = a.repetitions.map(r => ({ ...r, key: r.type + ':' + r.form, layer: layerOf(r) }))
+  const rhymes = a.rhymes.map(r => ({ ...r, key: 'rime:' + r.form }))
+  const byId = new Map([...reps, ...rhymes].map(r => [r.id, r]))
+
+  const shown = reps.filter(r => settings.layers[r.layer]).slice(0, settings.topk)
+  assignColors(colorMaps.sons, shown)
+  for (const r of reps) if (!shown.includes(r)) r.color = null
+  const shownRhymes = settings.layers.rimes ? rhymes.slice(0, 12) : []
+  assignColors(colorMaps.rimes, shownRhymes)
+  for (const r of rhymes) if (!shownRhymes.includes(r)) r.color = null
+
+  // per-phone / per-syllable / per-word lists of repetitions (rank order)
+  const phoneReps = new Map(); const sylReps = new Map(); const wordReps = new Map()
+  const push = (m, k, r) => { if (!m.has(k)) m.set(k, []); if (!m.get(k).includes(r)) m.get(k).push(r) }
+  for (const r of reps) {
+    for (const o of r.occurrences) {
+      if (r.type === 'phone') push(phoneReps, o.start, r)
+      else { const l = loc[o.start]; if (l) push(sylReps, l.vi + ':' + l.si, r) }
+      const w = wordOfAbs(o.start); if (w && w[1] != null) push(wordReps, w.join(':'), r)
+    }
+  }
+  const phoneRhyme = new Map(); const wordRhymes = new Map()
+  for (const r of rhymes) {
+    for (const o of r.occurrences) {
+      for (let p = o.start; p <= o.stop; p++) if (!phoneRhyme.has(p)) phoneRhyme.set(p, r)
+      const w = wordOfAbs(o.stop); if (w && w[1] != null) push(wordRhymes, w.join(':'), r)
+    }
+  }
+  return { loc, reps, rhymes, byId, phoneReps, sylReps, wordReps, phoneRhyme, wordRhymes }
+}
+
+// ---------------------------------------------------------------------------
+// editor decorations
+// ---------------------------------------------------------------------------
+
+const tint = (color, pct) => `color-mix(in srgb, ${color} ${pct}%, transparent)`
+
+// The phonetic rows live in an overlay layer, not in the editable content:
+// block widgets next to the cursor make text insertion at line end fragile.
+// Each verse line gets bottom padding (line decoration) and the layer draws
+// its row in that space.
+const IPA_ROW = 30 // px reserved under each verse line
+let generation = 0 // bumped on each analysis refresh (marker identity)
+
+class IpaMarker {
+  constructor (vi, left, top, width) { this.vi = vi; this.left = left; this.top = top; this.width = width; this.gen = generation }
+  eq (o) { return o.gen === this.gen && o.vi === this.vi && o.left === this.left && o.top === this.top && o.width === this.width }
+  draw () { const el = renderIpa(this.vi); this.place(el); return el }
+  update (dom, prev) { if (prev.gen !== this.gen || prev.vi !== this.vi) return false; this.place(dom); return true }
+  place (el) { el.style.left = this.left + 'px'; el.style.top = this.top + 'px'; el.style.width = this.width + 'px' }
+}
+
+const ipaLayer = layer({
+  above: true,
+  class: 'ipa-layer',
+  update: (update) => update.docChanged || update.geometryChanged || update.viewportChanged ||
+    update.transactions.some(tr => tr.effects.some(e => e.is(refreshDecos))),
+  markers (view) {
+    if (!analysis || !settings.layers.ipa) return []
+    const scroll = view.scrollDOM.getBoundingClientRect()
+    const baseLeft = scroll.left - view.scrollDOM.scrollLeft * view.scaleX
+    const baseTop = scroll.top - view.scrollDOM.scrollTop * view.scaleY
+    const content = view.contentDOM.getBoundingClientRect()
+    const left = (content.left - baseLeft) / view.scaleX + 2
+    const width = view.contentDOM.clientWidth - 4
+    const out = []
+    view.state.field(decoField).between(view.viewport.from, view.viewport.to, (from, _to, deco) => {
+      if (deco.spec.ipaVerse == null || !analysis.verses[deco.spec.ipaVerse]) return
+      const block = view.lineBlockAt(from)
+      const top = (view.documentTop + block.bottom * view.scaleY - baseTop) / view.scaleY - IPA_ROW
+      out.push(new IpaMarker(deco.spec.ipaVerse, left, top, width))
+    })
+    return out
+  }
+})
+
+function colorKeys () { return [...colorMaps.sons.entries(), ...colorMaps.rimes.entries()].flat() }
+
+function renderIpa (vi) {
+  const v = analysis.verses[vi]
+  const root = document.createElement('div'); root.className = 'ipa'
+  const syls = document.createElement('span'); syls.className = 'syls'
+  const classique = analysis.mode === 'classique'
+  v.syllables.forEach((s, si) => {
+    const span = document.createElement('span'); span.className = 'syl'
+    const sr = index.sylReps.get(vi + ':' + si) || []
+    for (const r of sr) span.classList.add('r-' + r.id)
+    const colored = sr.find(r => r.color)
+    if (colored) { span.style.textDecoration = 'underline'; span.style.textDecorationColor = colored.color }
+    if (sr[0]) span.dataset.rep = (colored || sr[0]).id
+    if (settings.layers.rythme && s.stress) {
+      const m = document.createElement('span'); m.className = 'stress'
+      m.textContent = 'ˈ'
+      m.title = s.stress === 'phrase' ? 'accent de groupe' : 'temps (accent de lecture)'
+      span.append(m)
+    }
+    s.phones.forEach((p, k) => {
+      const abs = s.start + k
+      const ph = document.createElement('span'); ph.className = 'ph'; ph.textContent = p
+      const pr = index.phoneReps.get(abs) || []
+      for (const r of pr) ph.classList.add('r-' + r.id)
+      const colored = pr.find(r => r.color)
+      if (colored) { ph.style.color = colored.color; if (colored.klass === 'voyelle') ph.classList.add('v') }
+      const rh = index.phoneRhyme.get(abs)
+      if (rh) { ph.classList.add('r-' + rh.id); if (rh.color) ph.style.backgroundColor = tint(rh.color, 28) }
+      const tip = [...pr.map(r => `${typeLabel(r)} /${r.form}/ ×${r.occurrences.length}`), ...(rh ? [`rime /${rh.form}/ ×${rh.occurrences.length}`] : [])]
+      if (tip.length) { ph.title = tip.join('\n'); ph.dataset.rep = (colored || rh || pr[0]).id }
+      span.append(ph)
+    })
+    syls.append(span)
+    if (si < v.syllables.length - 1) {
+      const sep = document.createElement('span')
+      const cesure = classique && v.cesure === si
+      if (settings.layers.rythme && (s.group_end || cesure)) { sep.className = 'gsep'; sep.textContent = cesure ? '‖' : '|' } else { sep.className = 'sep'; sep.textContent = '·' }
+      syls.append(sep)
+    }
+  })
+  const meta = document.createElement('span'); meta.className = 'meta'
+  meta.textContent = `${v.count} syll. · ${v.signature.join('+') || '—'} · rég. ${v.regularity}`
+  if (v.avertissements.length) { meta.classList.add('warn'); meta.title = v.avertissements.join('\n'); meta.textContent += ' ⚠' }
+  if (v.impose) { meta.textContent += ' ✎'; meta.title = (meta.title ? meta.title + '\n' : '') + 'lecture corrigée à la main' }
+  root.append(syls, meta)
+  return root
+}
+
+// Marks on the exact letters of each repeated sound: text colour for a sound
+// (assonance / alliteration), underline for a syllable, background for a
+// rhyme. Letters are collected per character, then runs of characters with
+// the same marks become one decoration (so a hovered syllable is outlined
+// in one piece, not letter by letter).
+function letterMarks (v, vi, line) {
+  const len = line.length
+  const chars = Array.from({ length: len }, () => ({ reps: new Set(), color: null, under: null, bg: null, hot: null }))
+  v.syllables.forEach((s, si) => {
+    const sr = index.sylReps.get(vi + ':' + si) || []
+    const syl = sr.find(r => r.color)
+    s.phones.forEach((_, k) => {
+      const range = s.letters[k]
+      if (!range) return // silent: no letters
+      const abs = s.start + k
+      const pr = index.phoneReps.get(abs) || []
+      const ph = pr.find(r => r.color)
+      const rh = index.phoneRhyme.get(abs)
+      for (let c = range[0]; c < Math.min(range[1], len); c++) {
+        const ch = chars[c]
+        for (const r of [...pr, ...sr]) ch.reps.add(r.id)
+        if (rh) ch.reps.add(rh.id)
+        if (ph && !ch.color) ch.color = ph.color
+        if (syl && !ch.under) ch.under = syl.color
+        if (rh && rh.color && !ch.bg) ch.bg = rh.color
+        ch.hot = ch.hot || (rh && rh.color && rh) || syl || ph || rh || sr[0] || pr[0] || null
+      }
+    })
+  })
+  const attrsOf = (ch) => {
+    if (!ch.reps.size) return null
+    const style = []
+    if (ch.color) style.push(`color:${ch.color}`)
+    if (ch.under) style.push(`text-decoration:underline;text-decoration-color:${ch.under}`)
+    if (ch.bg) style.push(`background-color:${tint(ch.bg, 24)}`)
+    const attrs = { class: ['l', ...[...ch.reps].map(id => 'r-' + id)].join(' ') }
+    if (style.length) attrs.style = style.join(';')
+    if (ch.hot) attrs['data-rep'] = ch.hot.id
+    return attrs
+  }
+  const out = []
+  let start = 0; let key = null; let attrs = null
+  for (let c = 0; c <= len; c++) {
+    const a = c < len ? attrsOf(chars[c]) : null
+    const k = a && JSON.stringify(a)
+    if (k === key) continue
+    if (attrs) out.push([line.from + start, line.from + c, Decoration.mark({ attributes: attrs })])
+    start = c; key = k; attrs = a
+  }
+  return out
+}
+
+function buildDecorations (state) {
+  generation++
+  if (!analysis || !index) return Decoration.none
+  const doc = state.doc
+  const items = [] // [from, to, deco]
+  const classique = analysis.mode === 'classique'
+  analysis.verses.forEach((v, vi) => {
+    if (v.line >= doc.lines) return
+    const line = doc.line(v.line + 1)
+    // exact letters when scansion could align them (letters per phone),
+    // whole words otherwise
+    const byLetter = v.syllables.length > 0 && v.syllables.every(s => s.letters)
+    if (byLetter) letterMarks(v, vi, line).forEach(m => items.push(m))
+    v.words.forEach((w, wi) => {
+      const from = line.from + w.from; const to = line.from + w.to
+      if (to > line.to) return
+      const reps = byLetter ? [] : index.wordReps.get(vi + ':' + wi) || []
+      const rhymes = byLetter ? [] : index.wordRhymes.get(vi + ':' + wi) || []
+      const classes = ['w', ...reps.map(r => 'r-' + r.id), ...rhymes.map(r => 'r-' + r.id)]
+      const style = []
+      const rh = rhymes.find(r => r.color)
+      if (rh) style.push(`background-color:${tint(rh.color, 24)}`)
+      const syl = reps.find(r => r.color && r.layer === 'syllabe')
+      if (syl) style.push(`text-decoration:underline;text-decoration-color:${syl.color}`)
+      const hot = rh || syl || reps.find(r => r.color) || rhymes[0] || reps[0]
+      const attrs = { class: classes.join(' ') }
+      if (style.length) attrs.style = style.join(';')
+      if (hot) attrs['data-rep'] = hot.id
+      if (settings.layers.rythme && w.fin != null) {
+        // group boundary drawn by CSS (::after), so no widget sits in the text
+        const s = v.syllables[w.fin]
+        const cesure = classique && v.cesure === w.fin
+        if (cesure) classes.push('gces'); else if (s && s.group_end) classes.push('gend')
+      }
+      attrs.class = classes.join(' ')
+      if (classes.length > 1 || style.length) items.push([from, to, Decoration.mark({ attributes: attrs })])
+    })
+    if (settings.layers.ipa) items.push([line.from, line.from, Decoration.line({ class: 'has-ipa', ipaVerse: vi })])
+  })
+  return Decoration.set(items.map(([f, t, d]) => d.range(f, t)), true)
+}
+
+const refreshDecos = StateEffect.define()
+
+// gutter badge: how many other versions are kept for the line (Alt+↑/↓)
+class VersionsMarker extends GutterMarker {
+  constructor (n) { super(); this.n = n }
+  eq (o) { return o.n === this.n }
+  toDOM () {
+    const el = document.createElement('span'); el.className = 'versions-badge'; el.textContent = this.n
+    el.title = `${this.n} autre${this.n > 1 ? 's' : ''} version${this.n > 1 ? 's' : ''} de ce vers (Alt+↑/↓)`
+    return el
+  }
+}
+
+const versionsGutter = gutter({
+  class: 'cm-versions-gutter',
+  lineMarker (view, block) {
+    const line = view.state.doc.lineAt(block.from)
+    const n = (variants.get(line.number - 1) || []).filter(t => t !== line.text).length
+    return n ? new VersionsMarker(n) : null
+  },
+  lineMarkerChange: (update) => update.docChanged || update.transactions.some(tr => tr.effects.some(e => e.is(refreshDecos))),
+  initialSpacer: () => new VersionsMarker(9)
+})
+
+const decoField = StateField.define({
+  create: () => Decoration.none,
+  update (decos, tr) {
+    for (const e of tr.effects) if (e.is(refreshDecos)) return buildDecorations(tr.state)
+    return tr.docChanged ? decos.map(tr.changes) : decos
+  },
+  provide: f => EditorView.decorations.from(f)
+})
+
+// ---------------------------------------------------------------------------
+// server
+// ---------------------------------------------------------------------------
+
+let requestSeq = 0
+let timer = null
+
+function cursorLine () { return view.state.doc.lineAt(view.state.selection.main.head).number - 1 }
+
+function scheduleAnalysis (delay = 280) {
+  clearTimeout(timer)
+  timer = setTimeout(runAnalysis, delay)
+}
+
+function requestBody (extra) {
+  return {
+    lines: view.state.doc.toString().split('\n'),
+    mode: settings.mode,
+    registre: settings.registre,
+    calibration: settings.calibration,
+    weights: settings.weights,
+    transcriptions,
+    ...extra
+  }
+}
+
+// jeton CSRF de Rails, renvoyé en en-tête par chaque POST
+async function post (url, body) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': metaContent('csrf-token') },
+    credentials: 'same-origin',
+    body: JSON.stringify(body)
+  })
+  const json = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(json.error || res.statusText)
+  return json
+}
+
+async function runAnalysis () {
+  const seq = ++requestSeq
+  const docText = view.state.doc.toString()
+  const focus = cursorLine()
+  setStatus('analyse…')
+  const t0 = performance.now()
+  try {
+    const body = requestBody({ focus })
+    const lineNo = focus
+    const lineVariants = variants.get(lineNo)
+    const [result, vres] = await Promise.all([
+      post('/api/analyse', body),
+      lineVariants && lineVariants.length
+        ? post('/api/variantes', { ...body, line: lineNo, candidates: candidatesFor(lineNo) })
+        : Promise.resolve(null)
+    ])
+    if (seq !== requestSeq || view.state.doc.toString() !== docText) return // stale
+    analysis = result.empty ? null : result
+    index = analysis ? buildIndex(analysis) : null
+    variantScores = vres ? { line: lineNo, results: vres } : null
+    view.dispatch({ effects: refreshDecos.of(null) })
+    renderSidebar()
+    setStatus(analysis ? `${analysis.verses.length} vers · régime ${analysis.mode} · ${Math.round(performance.now() - t0)} ms` : '')
+  } catch (err) {
+    if (seq === requestSeq) setStatus('Erreur : ' + err.message, true)
+  }
+}
+
+function candidatesFor (lineNo) {
+  const current = view.state.doc.line(lineNo + 1).text
+  const list = variants.get(lineNo) || []
+  return [current, ...list.filter(t => t !== current)]
+}
+
+function setStatus (text, error = false) {
+  const el = $('#status'); el.textContent = text; el.classList.toggle('error', error)
+}
+
+// ---------------------------------------------------------------------------
+// sidebar
+// ---------------------------------------------------------------------------
+
+const fmtScore = (x, calibrated) => x == null ? '—' : calibrated ? (x >= 0 ? '+' : '−') + Math.abs(x).toFixed(2) : x.toFixed(4)
+const critValue = (c) => analysis.calibrated ? c.z : c.density
+
+function deltaSpan (d, calibrated, digits) {
+  if (d == null || !isFinite(d)) return ''
+  const eps = calibrated ? 0.005 : 0.00005
+  const cls = d > eps ? 'pos' : d < -eps ? 'neg' : ''
+  const abs = Math.abs(d).toFixed(digits ?? (calibrated ? 2 : 4))
+  const txt = (Number(abs) === 0 ? '±' : d >= 0 ? '+' : '−') + abs
+  return `<span class="delta ${cls}">${txt}</span>`
+}
+
+// « miʁ↔ʁim » (syllabe inversée : les deux sens) -> /miʁ/ ↔ /ʁim/
+const formLabel = (r) => r.form.split('↔').map(f => `/${f}/`).join(' ↔ ')
+
+// Tout texte venu du poème, de l'utilisateur, du serveur ou du localStorage
+// passe par esc() avant d'entrer dans un innerHTML (contenu et attributs).
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+
+function renderSidebar () {
+  renderScore()
+  renderLine()
+  renderReps()
+  renderFrame()
+  if (!$('#settings-view').hidden) renderPreview()
+}
+
+const calLabel = (key) => key === 'none' ? 'aucune' : (calibrations.find(c => c.key === key) || { label: key }).label
+
+// header summary of the analysis frame (links to the settings page)
+function renderFrame () {
+  const mode = settings.mode === 'auto' ? `${esc(analysis ? analysis.mode : '…')} <span class="muted">(auto)</span>` : esc(settings.mode)
+  const w = Object.keys(CRIT_SHORT).map(k => Number(settings.weights[k] ?? 1).toFixed(1).replace(/\.0$/, '')).join('·')
+  const reg = settings.registre === 'parle' ? ' <span class="muted">(parlé)</span>' : ''
+  $('#frame').innerHTML = `régime <b>${mode}</b>${reg} · calibration <b>${esc(calLabel(settings.calibration))}</b> · poids <b>${w}</b>`
+}
+
+function renderScore () {
+  const scoreEl = $('#score'); const sub = $('#score-sub'); const crit = $('#criteria')
+  $('#baseline-clear').hidden = !baseline
+  if (!analysis) { scoreEl.textContent = '—'; sub.textContent = ''; crit.innerHTML = ''; return }
+  const cal = analysis.calibrated
+  const comparable = baselineComparable()
+  scoreEl.innerHTML = fmtScore(analysis.score, cal) + (cal ? '<span class="muted" style="font-size:16px"> σ</span>' : '')
+  sub.innerHTML = (cal ? `σ vs corpus ${esc(calLabel(settings.calibration))}` : 'densité brute (sans calibration)') +
+    (comparable ? ` · vs réf. ${deltaSpan(analysis.score - baseline.score, cal)}` : baseline ? ' · <span title="référence fixée avec d\'autres réglages">réf. non comparable</span>' : '')
+  crit.innerHTML = criteriaRows(comparable)
+}
+
+function criteriaRows (comparable) {
+  const cal = analysis.calibrated
+  return analysis.criteria.map(c => {
+    const v = critValue(c)
+    let fill
+    if (cal) {
+      const x = Math.max(-2.5, Math.min(2.5, v)) / 2.5 * 50
+      fill = x >= 0 ? `left:50%;width:${x}%` : `left:${50 + x}%;width:${-x}%`
+    } else {
+      fill = `left:0;width:${Math.min(100, v / 0.3 * 100)}%`
+    }
+    let base = ''
+    if (comparable && baseline.criteria[c.key] != null) {
+      const b = baseline.criteria[c.key]
+      const pos = cal ? 50 + Math.max(-2.5, Math.min(2.5, b)) / 2.5 * 50 : Math.min(100, b / 0.3 * 100)
+      base = `<div class="base" style="left:calc(${pos}% - 1px)" title="référence"></div>`
+    }
+    const w = Number(settings.weights[c.key] ?? 1)
+    return `<div class="crit" title="brut ${c.raw.toFixed(2)} · densité ${c.density.toFixed(4)}${c.z != null ? ' · z ' + c.z.toFixed(2) : ''}">
+      <div class="crit-name">${esc(c.label)}${w !== 1 ? ` <span class="wt">×${w.toFixed(1)}</span>` : ''}</div>
+      <div class="crit-val">${fmtScore(v, cal)} ${comparable ? deltaSpan(v - baseline.criteria[c.key], cal) : ''}</div>
+      <div class="crit-bar">${cal ? '<div class="zero"></div>' : ''}<div class="fill" style="${fill}"></div>${base}</div>
+    </div>`
+  }).join('')
+}
+
+// Lecture du vers courant, modifiable : les syllabes corrigées sont imposées
+// au vers (accents, groupes et scores recalculés) et gardées avec le poème.
+function renderLecture (v, lineNo) {
+  const form = $('#lecture-form'); const hint = $('#lecture-hint')
+  const texte = lineNo < view.state.doc.lines ? view.state.doc.line(lineNo + 1).text.trim() : ''
+  form.hidden = hint.hidden = !v
+  if (!v) return
+  const input = $('#lecture-input')
+  if (document.activeElement !== input) input.value = v.syllables.map(s => s.text).join('-')
+  input.dataset.vers = texte
+  hint.innerHTML = transcriptions[texte]
+    ? 'Lecture corrigée à la main · <button type="button" class="link" id="lecture-retablir">revenir à la lecture calculée</button>'
+    : 'Lecture calculée — corrigez les syllabes (séparées par « - ») : accents et scores sont recalculés.'
+}
+
+function imposerLecture (texte, lecture) {
+  if (!texte) return
+  if (lecture && lecture.trim()) transcriptions[texte] = lecture.trim(); else delete transcriptions[texte]
+  store.set('transcriptions', transcriptions)
+  scheduleAnalysis(0)
+}
+
+function renderLine () {
+  const info = $('#line-info'); const vbox = $('#variants'); const title = $('#line-title')
+  const lineNo = cursorLine()
+  const v = analysis && analysis.verses.find(x => x.line === lineNo)
+  const cal = analysis && analysis.calibrated
+  renderLecture(v, lineNo)
+  if (!v) {
+    title.textContent = 'Vers courant'
+    info.innerHTML = 'Placez le curseur sur un vers.'
+  } else {
+    const f = analysis.focus && analysis.focus.line === lineNo ? analysis.focus : null
+    title.textContent = `Vers ${analysis.verses.indexOf(v) + 1}`
+    info.innerHTML = `<div class="stats">
+        <span><b>${esc(v.count)}</b> syll.</span>
+        <span>groupes <b>${esc(v.signature.join(' + ') || '—')}</b></span>
+        <span>rég. <b>${esc(v.regularity)}</b></span>
+        ${f ? `<span title="score du poème − score du poème sans ce vers${'\n'}${esc(analysis.criteria.map(c => `${c.label} : ${fmtScore(f.criteria[c.key], cal)}`).join('\n'))}">apport ${deltaSpan(f.delta, cal)}</span>` : ''}
+      </div>` + (v.avertissements.length ? `<div class="warn">⚠ ${esc(v.avertissements.join(' · '))}</div>` : '')
+  }
+
+  const list = variants.get(lineNo) || []
+  const current = lineNo < view.state.doc.lines ? view.state.doc.line(lineNo + 1).text : ''
+  if (!list.filter(t => t !== current).length) {
+    vbox.innerHTML = `<div class="wb-empty muted small">${current.trim()
+      ? 'Aucune autre version de ce vers. Écrivez-en une ci-dessus : son score pour le poème entier s\'affiche ici, comparé au poème actuel et à la référence.'
+      : ''}</div>`
+    return
+  }
+  const res = variantScores && variantScores.line === lineNo ? variantScores.results : null
+  const resOf = (text) => res && res.find(x => x.text === text && !x.empty)
+  const curRes = resOf(current)
+  const comparable = baselineComparable()
+  const others = list.filter(t => t !== current)
+  if (res) others.sort((x, y) => ((resOf(y) || {}).score ?? -Infinity) - ((resOf(x) || {}).score ?? -Infinity))
+  const rows = [current, ...others]
+  const scored = rows.map(resOf).filter(Boolean)
+  const best = scored.length > 1 ? Math.max(...scored.map(r => r.score)) : null
+  const scale = Math.max(cal ? 0.25 : 0.005, ...scored.map(r => curRes ? Math.abs(r.score - curRes.score) : 0))
+  vbox.innerHTML = `<div class="vtable-head"><span>version · score du poème avec elle</span><span>vs actuel</span><span>vs réf.</span></div>` +
+    rows.map(text => {
+      const r = resOf(text)
+      const isCur = text === current
+      const d = r && curRes ? r.score - curRes.score : null
+      let bar = ''
+      if (d != null && !isCur) {
+        const x = Math.min(1, Math.abs(d) / scale) * 50
+        bar = `<div class="v-bar"><div class="mid"></div><div class="fill ${d >= 0 ? 'pos' : 'neg'}" style="${d >= 0 ? `left:50%;width:${x}%` : `left:${50 - x}%;width:${x}%`}"></div></div>`
+      }
+      const crits = r && curRes && !isCur
+        ? analysis.criteria.map(c => `<span class="crit-d" title="${esc(c.label)} : écart du critère vs actuel (avant pondération)">${CRIT_SHORT[c.key] || esc(c.label)} ${deltaSpan(r.criteria[c.key] - curRes.criteria[c.key], cal) || '='}</span>`).join('')
+        : ''
+      return `<div class="variant ${isCur ? 'current' : ''} ${r && best != null && r.score === best ? 'best' : ''}" ${isCur ? '' : `data-use="${esc(text)}" title="Cliquer pour mettre cette version dans le poème"`}>
+        <div class="v-row">
+          <div class="v-text">${esc(text.trim() || '(vide)')}</div>
+          <div class="v-cell">${isCur ? '<span class="muted small">actuel</span>' : d != null ? deltaSpan(d, cal) : '<span class="muted">…</span>'}</div>
+          <div class="v-cell">${r && comparable ? deltaSpan(r.score - baseline.score, cal) : '<span class="muted small">—</span>'}</div>
+        </div>
+        ${bar}
+        <div class="v-meta">
+          <span class="v-score" title="score du poème entier avec cette version">${r ? fmtScore(r.score, cal) + (cal ? ' σ' : '') : '…'}</span>
+          ${r && r.syllables ? `<span>${esc(r.syllables)} syll. · ${esc((r.signature || []).join('+'))}</span>` : ''}
+          ${crits}
+          <span class="v-actions">
+            ${isCur ? (list.includes(text) ? '' : '<span class="small" title="sera gardé dès qu\'une autre version prend sa place">non gardé</span>') : '<button type="button" class="use" title="Mettre cette version dans le poème">utiliser</button>'}
+            ${list.includes(text) ? `<button type="button" data-drop="${esc(text)}" title="Oublier cette version">×</button>` : ''}
+          </span>
+        </div>
+      </div>`
+    }).join('')
+}
+
+// settings page: the poem's score in the current frame
+function renderPreview () {
+  const box = $('#preview')
+  $('#mode-detected').textContent = analysis ? ` (ici : ${analysis.mode})` : ''
+  if (!analysis) { box.innerHTML = '<span class="muted">Le poème est vide.</span>'; return }
+  const cal = analysis.calibrated
+  const comparable = baselineComparable()
+  box.innerHTML = `<div class="preview-score">
+      <span class="score">${fmtScore(analysis.score, cal)}${cal ? '<span class="muted" style="font-size:16px"> σ</span>' : ''}</span>
+      <span class="muted">${analysis.verses.length} vers · régime ${esc(analysis.mode)} · ${cal ? 'σ vs corpus ' + esc(calLabel(settings.calibration)) : 'densités brutes'}</span>
+      ${baseline ? (comparable ? `<span>vs réf. ${deltaSpan(analysis.score - baseline.score, cal)}</span>` : '<span class="muted small">La référence a été fixée dans un autre cadre : elle ne se compare plus. Fixez-en une nouvelle depuis l\'éditeur.</span>') : ''}
+    </div>${criteriaRows(comparable)}`
+}
+
+function renderReps () {
+  const box = $('#reps')
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === settings.tab))
+  if (!index) { box.innerHTML = ''; return }
+  const list = settings.tab === 'sons' ? index.reps : index.rhymes
+  const keys = settings.tab === 'sons' ? ['echos', 'insistances'] : ['rimes']
+  const crits = analysis.criteria.filter(c => keys.includes(c.key))
+  const crit = crits.length ? { raw: crits.reduce((s, c) => s + c.raw, 0) } : null
+  if (!list.length) { box.innerHTML = '<span class="muted small">Aucune répétition.</span>'; return }
+  const words = (r) => r.occurrences.map(o => o.word)
+  box.innerHTML = list.map(r => {
+    const share = crit && crit.raw > 0 ? Math.round(r.total / crit.raw * 100) : 0
+    const tag = settings.tab === 'sons' ? typeLabel(r) : [...new Set(r.occurrences.map(o => POSITION_LABELS[o.klass] || o.klass))].join(', ')
+    const pairs = r.pairs.map(p => {
+      const a = r.occurrences[p.a]; const b = r.occurrences[p.b]
+      const dist = settings.tab === 'sons' ? `d=${p.distance} phones` : `Δ ${p.ecart_vers} vers`
+      const extra = p.facteur_mot != null && p.facteur_mot < 1 ? ' · même mot ×' + p.facteur_mot : ''
+      return `<div>v${a.verse + 1} « ${esc(a.word ?? '?')} » → v${b.verse + 1} « ${esc(b.word ?? '?')} » · ${esc(dist + extra)} · ${p.contribution.toFixed(3)}</div>`
+    }).join('')
+    return `<details class="rep ${pinnedRep === r.id ? 'pinned' : ''}" data-rep="${esc(r.id)}">
+      <summary>
+        <span class="swatch" style="background:${r.color ? (settings.tab === 'sons' ? r.color : tint(r.color, 45)) : 'transparent'}"></span>
+        <span class="form">${esc(formLabel(r))}</span>
+        <span class="tag" title="${esc(words(r).join(', '))}">${esc(tag)} ×${r.occurrences.length}</span>
+        <span class="tot" title="contribution au score brut du critère">${r.total.toFixed(2)} <span class="muted">${share}%</span></span>
+      </summary>
+      <div class="pairs">${pairs}</div>
+    </details>`
+  }).join('')
+}
+
+// highlight every occurrence of one repetition (text + phonetic layers)
+function updateHot () {
+  const id = pinnedRep || hotRep
+  // l'identifiant entre dans une règle CSS : seulement « g12 » ou « r3 »
+  const rep = id && /^[gr]\d+$/.test(id) && index && index.byId.get(id)
+  const color = rep ? (rep.color || 'var(--accent)') : null
+  $('#hot-style').textContent = rep
+    ? `.r-${id} { background-color: ${tint(color, 38)} !important; outline: 1.5px solid ${color}; outline-offset: 1px; }`
+    : ''
+  document.querySelectorAll('.rep').forEach(el => el.classList.toggle('pinned', el.dataset.rep === pinnedRep))
+}
+
+// ---------------------------------------------------------------------------
+// variants
+// ---------------------------------------------------------------------------
+
+function saveVariants () { store.set('variants', Object.fromEntries(variants)) }
+
+function keepVariant () {
+  const lineNo = cursorLine()
+  addVariant(lineNo, view.state.doc.line(lineNo + 1).text)
+  return true
+}
+
+function useVariant (text) {
+  const line = view.state.doc.line(cursorLine() + 1)
+  const current = line.text
+  const lineNo = line.number - 1
+  const list = variants.get(lineNo) || []
+  if (!list.includes(current) && current.trim()) { list.push(current); variants.set(lineNo, list); saveVariants() } // never lose the replaced version
+  view.dispatch({ changes: { from: line.from, to: line.to, insert: text }, selection: { anchor: line.from + text.length } })
+  view.focus()
+}
+
+// Alt+↑/↓: put the previous/next kept version of the current line in the poem.
+function cycleVariant (step) {
+  const lineNo = cursorLine()
+  const current = view.state.doc.line(lineNo + 1).text
+  const list = variants.get(lineNo) || []
+  const others = list.filter(t => t !== current)
+  if (!others.length) return false
+  const all = list.includes(current) ? list : [...list, current]
+  const i = all.indexOf(current)
+  useVariant(all[(i + step + all.length) % all.length])
+  return true
+}
+
+function addVariant (lineNo, text) {
+  if (!text.trim()) return
+  const list = variants.get(lineNo) || []
+  if (!list.includes(text)) list.push(text)
+  variants.set(lineNo, list)
+  saveVariants()
+  renderLine()
+  view.dispatch({ effects: refreshDecos.of(null) })
+  scheduleAnalysis(0)
+}
+
+// Keep variants attached to their line when lines are inserted/removed above.
+function remapVariants (update) {
+  if (!variants.size) return
+  const next = new Map()
+  for (const [lineNo, list] of variants) {
+    if (lineNo + 1 > update.startState.doc.lines) continue
+    const old = update.startState.doc.line(lineNo + 1)
+    const from = update.changes.mapPos(old.from, -1)
+    const to = update.changes.mapPos(old.to, 1)
+    if (to < from) continue
+    const n = update.state.doc.lineAt(from).number - 1
+    const merged = next.get(n) || []
+    for (const t of list) if (!merged.includes(t)) merged.push(t)
+    next.set(n, merged)
+  }
+  variants = next
+  saveVariants()
+}
+
+// ---------------------------------------------------------------------------
+// editor
+// ---------------------------------------------------------------------------
+
+let lastCursorLine = -1
+
+const view = new EditorView({
+  parent: $('#editor'),
+  state: EditorState.create({
+    doc: store.get('doc', DEFAULT_TEXT),
+    extensions: [
+      // CodeMirror injecte ses feuilles de style : elles portent le nonce de
+      // la CSP (style-src-elem n'accepte pas de style en ligne sans lui)
+      EditorView.cspNonce.of(metaContent('csp-nonce')),
+      history(),
+      drawSelection(),
+      highlightActiveLine(),
+      EditorView.lineWrapping,
+      EditorView.theme({ '.cm-scroller': { fontFamily: 'var(--serif)', lineHeight: '1.55' } }),
+      placeholder('Écrivez votre poème ici — un vers par ligne.'),
+      keymap.of([{ key: 'Alt-Enter', run: keepVariant }, { key: 'Alt-ArrowUp', run: () => cycleVariant(-1) }, { key: 'Alt-ArrowDown', run: () => cycleVariant(1) }, ...defaultKeymap, ...historyKeymap]),
+      decoField,
+      ipaLayer,
+      versionsGutter,
+      EditorView.updateListener.of(update => {
+        if (update.docChanged) {
+          remapVariants(update)
+          store.set('doc', update.state.doc.toString())
+          scheduleAnalysis()
+        }
+        if (update.selectionSet || update.docChanged) {
+          const ln = update.state.doc.lineAt(update.state.selection.main.head).number - 1
+          if (ln !== lastCursorLine) {
+            lastCursorLine = ln
+            $('#try-input').value = ''
+            if (!update.docChanged) { renderLine(); scheduleAnalysis(120) } // refresh line contribution + variants
+          }
+        }
+      })
+    ]
+  })
+})
+
+// ---------------------------------------------------------------------------
+// controls
+// ---------------------------------------------------------------------------
+
+function redraw () {
+  if (analysis) index = buildIndex(analysis)
+  view.dispatch({ effects: refreshDecos.of(null) })
+  renderReps(); updateHot()
+}
+
+// ---- settings page -------------------------------------------------------
+
+function renderCalibrationChoices () {
+  const opts = [...calibrations, { key: 'none', label: 'Aucune', corpus: 'densités brutes, non comparables d\'un critère à l\'autre' }]
+  $('#calibration-choices').innerHTML = opts.map(c => `<label class="choice">
+      <input type="radio" name="calibration" value="${esc(c.key)}" ${settings.calibration === c.key ? 'checked' : ''}>
+      <span><b>${esc(c.label)}</b>
+        <span class="muted small">${esc(c.corpus || '')}${c.n ? ` · ${esc(c.n)} ${esc(c.unit)}` : ''}${c.file ? ` · <code>${esc(c.file)}</code>` : ''}</span>
+        ${c.stats ? `<span class="cal-stats">${Object.values(c.stats).map(st => `<span>${esc(st.label)}</span><span>${st.mean.toFixed(4)} ± ${st.sd.toFixed(4)}</span>`).join('')}</span>` : ''}
+      </span></label>`).join('')
+}
+
+function renderWeights () {
+  $('#weights').innerHTML = Object.keys(CRIT_SHORT).map(k => {
+    const label = CRIT_LABELS[k]
+    const w = Number(settings.weights[k] ?? 1)
+    return `<label class="weight"><span>${esc(label || k)}</span>
+      <input type="range" min="0" max="3" step="0.1" value="${w}" data-weight="${k}"><output>${w.toFixed(1)}</output></label>`
+  }).join('')
+}
+
+function renderSettings () {
+  document.querySelectorAll('input[name=mode]').forEach(r => { r.checked = r.value === settings.mode })
+  document.querySelectorAll('input[name=registre]').forEach(r => { r.checked = r.value === settings.registre })
+  renderCalibrationChoices()
+  renderWeights()
+  document.querySelectorAll('[data-layer]').forEach(cb => { cb.checked = !!settings.layers[cb.dataset.layer] })
+  $('#topk').value = settings.topk; $('#topk-out').textContent = settings.topk
+  renderPreview()
+}
+
+function frameChanged (delay = 0) {
+  saveSettings(); renderFrame(); scheduleAnalysis(delay)
+}
+
+// #reglages : réglages ; le reste : l'éditeur (la page Corpus viendra avec
+// les comptes)
+function route () {
+  const onSettings = location.hash === '#reglages'
+  $('#editor-view').hidden = onSettings
+  $('#settings-view').hidden = !onSettings
+  document.body.classList.toggle('settings', onSettings)
+  if (onSettings) { renderSettings(); return }
+  view.requestMeasure()
+  redraw(); renderSidebar()
+  view.focus()
+}
+
+// ---- largeur du panneau latéral : poignée à glisser (ou flèches au clavier)
+
+const LARGEUR_DEFAUT = 440
+const bornerLargeur = (w) => Math.round(Math.max(280, Math.min(w, window.innerWidth - 320)))
+
+function poserLargeur (w, garder = true) {
+  const largeur = bornerLargeur(w)
+  $('#editor-view').style.setProperty('--largeur-panneau', largeur + 'px')
+  $('#separateur').setAttribute('aria-valuenow', largeur)
+  if (garder) { settings.largeurPanneau = largeur; saveSettings() }
+}
+
+function initSeparateur () {
+  const sep = $('#separateur')
+  if (settings.largeurPanneau) poserLargeur(settings.largeurPanneau, false)
+  sep.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    sep.setPointerCapture(e.pointerId)
+    document.body.classList.add('redimension')
+    const droite = $('#editor-view').getBoundingClientRect().right
+    const bouger = (ev) => poserLargeur(droite - ev.clientX - sep.offsetWidth / 2)
+    const lacher = () => {
+      sep.removeEventListener('pointermove', bouger)
+      document.body.classList.remove('redimension')
+    }
+    sep.addEventListener('pointermove', bouger)
+    sep.addEventListener('pointerup', lacher, { once: true })
+    sep.addEventListener('pointercancel', lacher, { once: true })
+  })
+  sep.addEventListener('dblclick', () => poserLargeur(LARGEUR_DEFAUT))
+  sep.addEventListener('keydown', e => {
+    const pas = e.shiftKey ? 64 : 16
+    const actuelle = $('.sidebar').getBoundingClientRect().width
+    if (e.key === 'ArrowLeft') { poserLargeur(actuelle + pas); e.preventDefault() }
+    if (e.key === 'ArrowRight') { poserLargeur(actuelle - pas); e.preventDefault() }
+  })
+  // une fenêtre rétrécie ne doit pas écraser l'éditeur
+  window.addEventListener('resize', () => { if (settings.largeurPanneau) poserLargeur(settings.largeurPanneau, false) })
+}
+
+function initControls () {
+  initSeparateur()
+  $('#settings-view').addEventListener('change', e => {
+    const t = e.target
+    if (t.name === 'mode') { settings.mode = t.value; frameChanged() }
+    if (t.name === 'registre') { settings.registre = t.value; frameChanged() }
+    if (t.name === 'calibration') { settings.calibration = t.value; frameChanged() }
+    if (t.dataset.layer) { settings.layers[t.dataset.layer] = t.checked; saveSettings(); redraw() }
+  })
+  $('#weights').addEventListener('input', e => {
+    const key = e.target.dataset.weight
+    if (!key) return
+    settings.weights[key] = Number(e.target.value)
+    e.target.nextElementSibling.textContent = Number(e.target.value).toFixed(1)
+    frameChanged(150)
+  })
+  $('#weights-reset').addEventListener('click', () => {
+    settings.weights = { ...POIDS_DEFAUT }
+    renderWeights(); frameChanged()
+  })
+  $('#topk').addEventListener('input', e => {
+    settings.topk = Number(e.target.value); $('#topk-out').textContent = settings.topk; saveSettings(); redraw()
+  })
+  window.addEventListener('hashchange', route)
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && location.hash === '#reglages') location.hash = ''
+  })
+  fetch('/api/calibrations', { headers: { Accept: 'application/json' } }).then(r => r.json()).then(j => {
+    if (j.calibrations) calibrations = j.calibrations
+    // calibration gardée dans ce navigateur mais disparue (Châtiments, Racine…)
+    if (settings.calibration !== 'none' && !calibrations.some(c => c.key === settings.calibration)) {
+      settings.calibration = 'reference'; frameChanged()
+    }
+    renderFrame(); if (!$('#settings-view').hidden) renderCalibrationChoices()
+  }).catch(() => {})
+
+  // ---- editor page ----
+  $('#baseline-set').addEventListener('click', () => {
+    if (!analysis) return
+    baseline = {
+      score: analysis.score,
+      calibrated: analysis.calibrated,
+      calibration: settings.calibration,
+      frame: frameKey(),
+      criteria: Object.fromEntries(analysis.criteria.map(c => [c.key, critValue(c)]))
+    }
+    store.set('baseline', baseline); renderScore(); renderLine()
+  })
+  $('#baseline-clear').addEventListener('click', () => { baseline = null; store.set('baseline', null); renderScore(); renderLine() })
+
+  $('#keep-variant').addEventListener('click', () => { keepVariant(); view.focus() })
+  const tryInput = $('#try-input')
+  tryInput.addEventListener('focus', () => {
+    // start from the line as it stands: most versions are small edits
+    if (!tryInput.value) {
+      tryInput.value = view.state.doc.line(cursorLine() + 1).text.trim()
+      tryInput.setSelectionRange(tryInput.value.length, tryInput.value.length)
+    }
+  })
+  tryInput.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { tryInput.value = ''; view.focus() }
+  })
+  $('#try-form').addEventListener('submit', e => {
+    e.preventDefault()
+    const lineNo = cursorLine()
+    const text = tryInput.value
+    if (!text.trim() || text.trim() === view.state.doc.line(lineNo + 1).text.trim()) return
+    addVariant(lineNo, text)
+    tryInput.select()
+  })
+  $('#variants').addEventListener('click', e => {
+    const drop = e.target.closest('[data-drop]')
+    if (drop) {
+      const lineNo = cursorLine()
+      const list = (variants.get(lineNo) || []).filter(t => t !== drop.dataset.drop)
+      if (list.length) variants.set(lineNo, list); else variants.delete(lineNo)
+      saveVariants(); renderLine(); scheduleAnalysis(0)
+      return
+    }
+    const use = e.target.closest('[data-use]')
+    if (use) useVariant(use.dataset.use)
+  })
+
+  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+    settings.tab = t.dataset.tab; saveSettings(); renderReps(); updateHot()
+  }))
+
+  // hover anywhere (text, phonetic line, sidebar list) highlights one repetition
+  document.addEventListener('mouseover', e => {
+    const el = e.target.closest('[data-rep]')
+    const id = el ? el.dataset.rep : null
+    if (id !== hotRep) { hotRep = id; updateHot() }
+  })
+  $('#reps').addEventListener('click', e => {
+    const item = e.target.closest('.rep')
+    if (!item) return
+    pinnedRep = pinnedRep === item.dataset.rep ? null : item.dataset.rep
+    updateHot()
+  })
+
+  $('#download').addEventListener('click', () => {
+    const blob = new Blob([view.state.doc.toString()], { type: 'text/plain;charset=utf-8' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob); a.download = nomDeFichier(poeme.titre) + '.txt'; a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  })
+
+  // ---- poème en cours (gardé dans ce navigateur seulement) ----
+  $('#nouveau').addEventListener('click', () => {
+    if (!abandonner()) return
+    chargerTexte('', {}, { titre: '' })
+    view.focus()
+  })
+  $('#ouvrir').addEventListener('click', () => $('#fichier').click())
+  $('#fichier').addEventListener('change', async e => {
+    const f = e.target.files[0]
+    e.target.value = ''
+    if (!f) return
+    if (f.size > 64 * 1024) { setStatus('Fichier trop gros pour un poème (64 Ko au plus).', true); return }
+    if (!abandonner()) return
+    const texte = (await f.text()).replace(/\r\n?/g, '\n')
+    chargerTexte(texte, {}, { titre: f.name.replace(/\.[^.]*$/, '') })
+  })
+  $('#poeme-titre').addEventListener('click', () => {
+    const titre = prompt('Titre du poème :', poeme.titre || '')
+    if (titre == null) return
+    poeme = { titre: titre.trim().slice(0, 200) }
+    store.set('poeme', poeme)
+    renderPoemeTitre()
+  })
+
+  // ---- lecture corrigée ----
+  $('#lecture-form').addEventListener('submit', e => {
+    e.preventDefault()
+    const input = $('#lecture-input')
+    imposerLecture(input.dataset.vers, input.value)
+    input.blur()
+  })
+  $('#lecture-input').addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.target.blur(); renderLine(); view.focus() }
+  })
+  $('#lecture-hint').addEventListener('click', e => {
+    if (e.target.id === 'lecture-retablir') imposerLecture($('#lecture-input').dataset.vers, '')
+  })
+}
+
+// ---------------------------------------------------------------------------
+// poème en cours
+// ---------------------------------------------------------------------------
+
+// Sans compte, le poème ne quitte pas le navigateur : il est gardé dans le
+// localStorage à chaque frappe ; Télécharger en fait un fichier .txt.
+
+let chargement = false // vrai pendant le remplacement du texte (pas une frappe)
+
+function renderPoemeTitre () {
+  const el = $('#poeme-titre')
+  el.textContent = poeme.titre || 'Sans titre'
+  el.title = 'Gardé dans ce navigateur seulement — cliquer pour renommer'
+}
+
+const nomDeFichier = (titre) => (titre || 'poeme').normalize('NFKD').replace(/\p{Mn}/gu, '')
+  .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'poeme'
+
+// Vrai si l'on peut remplacer le poème en cours (vide, ou accord).
+function abandonner () {
+  return !view.state.doc.toString().trim() ||
+    confirm(`Remplacer « ${poeme.titre || 'Sans titre'} » ? Il n'est gardé que dans ce navigateur : téléchargez-le d'abord pour le conserver.`)
+}
+
+function chargerTexte (texte, lues, p) {
+  chargement = true
+  variants = new Map(); saveVariants(); variantScores = null
+  view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: texte } })
+  chargement = false
+  transcriptions = { ...lues }
+  store.set('transcriptions', transcriptions)
+  poeme = p
+  store.set('poeme', poeme)
+  baseline = null; store.set('baseline', null)
+  renderPoemeTitre()
+  scheduleAnalysis(0)
+}
+
+initControls()
+renderPoemeTitre()
+renderFrame()
+route()
+scheduleAnalysis(0)

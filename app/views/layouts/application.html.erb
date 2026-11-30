@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <title><%= content_for(:title) || "Atelier" %></title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="application-name" content="Atelier">
+    <%= csrf_meta_tags %>
+    <%= csp_meta_tag %>
+
+    <%= yield :head %>
+
+    <link rel="icon" href="/icon.png" type="image/png">
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+
+    <%= stylesheet_link_tag :app %>
+    <%# Règle de surlignage posée par editeur.js : elle porte le nonce de la CSP. %>
+    <style id="hot-style" nonce="<%= content_security_policy_nonce %>"></style>
+    <%= javascript_include_tag "editeur", type: "module" %>
+  </head>
+
+  <body>
+    <%= yield %>
+  </body>
+</html>
