@@ -840,7 +840,7 @@ const view = new EditorView({
       highlightActiveLine(),
       EditorView.lineWrapping,
       EditorView.theme({ '.cm-scroller': { fontFamily: 'var(--serif)', lineHeight: '1.55' } }),
-      placeholder('Écrivez votre poème ici — un vers par ligne.'),
+      placeholder('Écrivez votre poème ici — un vers par ligne :)'),
       keymap.of([{ key: 'Alt-Enter', run: keepVariant }, { key: 'Alt-ArrowUp', run: () => cycleVariant(-1) }, { key: 'Alt-ArrowDown', run: () => cycleVariant(1) }, ...defaultKeymap, ...historyKeymap]),
       decoField,
       ipaLayer,
@@ -1342,6 +1342,14 @@ function chargerTexte (texte, lues, p) {
   poeme = p
   store.set('poeme', poeme)
   baseline = null; store.set('baseline', null)
+  // rien de l'ancien poème ne reste à l'écran en attendant la nouvelle
+  // analyse : vers courant, essai de version, lecture, marques du texte
+  analysis = null; index = null; pinnedRep = null; hotRep = null; updateHot()
+  lastCursorLine = -1
+  $('#try-input').value = ''
+  $('#lecture-input').value = ''
+  view.dispatch({ effects: refreshDecos.of(null) })
+  renderSidebar()
   renderPoemeTitre()
   scheduleAnalysis(0)
 }
