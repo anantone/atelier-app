@@ -78,4 +78,12 @@ class AnalyseurTest < ActiveSupport::TestCase
     fusionne = analyseur.analyser(requete(vers, transcriptions: { vers.first => calcule[:reading].delete("|") }))
     assert_equal [ calcule[:count] ], fusionne[:verses].first[:signature]
   end
+
+  test "poids par défaut selon le régime quand on n'en envoie pas, poids envoyés sinon" do
+    vers = [ "Mon enfant, ma sœur,", "Songe à la douceur" ]
+    poids = ->(**p) { Analyseur.instance.analyser(requete(vers, **p))[:criteria].to_h { [ _1[:key], _1[:weight] ] } }
+    assert_equal({ rimes: 0.5, echos: 1.0, insistances: 0.5, patterns_rythmiques: 1.0 }, poids.(mode: "contemporain"))
+    assert_equal({ rimes: 1.0, echos: 0.5, insistances: 0.5, patterns_rythmiques: 1.0 }, poids.(mode: "classique"))
+    assert_equal 2.0, poids.(mode: "contemporain", weights: { "rimes" => 2 })[:rimes]
+  end
 end

@@ -25,7 +25,7 @@ const settings = Object.assign({
   mode: 'auto',
   registre: 'soutenu',
   calibration: 'reference',
-  weights: { rimes: 1, echos: 0.5, insistances: 0.5, patterns_rythmiques: 1 },
+  weights: null, // null : poids par défaut de claudel, selon le régime du poème
   layers: { voyelle: true, consonne: true, syllabe: true, rimes: true, rythme: true, ipa: true },
   topk: 8,
   tab: 'sons'
@@ -52,14 +52,29 @@ const colorMaps = { sons: new Map(), rimes: new Map() } // stable form -> palett
 const POSITION_LABELS = { fin_de_vers: 'fin de vers', cesure: 'césure', groupe: 'fin de groupe' }
 const CRIT_LABELS = { rimes: 'Rimes et rimes internes', echos: 'Échos de syllabes', insistances: 'Assonances et allitérations', patterns_rythmiques: 'Patterns rythmiques' }
 const CRIT_SHORT = { rimes: 'rimes', echos: 'échos', insistances: 'insistances', patterns_rythmiques: 'rythme' }
-// Poids par défaut : les rimes font la moitié des échos sonores, échos libres
-// et insistances un quart chacun ; le rythme pèse autant que les rimes.
-const POIDS_DEFAUT = { rimes: 1, echos: 0.5, insistances: 0.5, patterns_rythmiques: 1 }
-// réglages gardés avant le passage aux critères rimes / échos / insistances
-if (!('rimes' in settings.weights)) settings.weights = { ...POIDS_DEFAUT }
-if ('grappes' in settings.weights) {
-  settings.weights.insistances = settings.weights.grappes
-  delete settings.weights.grappes
+// Poids par défaut, choisis par claudel selon le régime du poème : en vers
+// classique, les rimes font la moitié des échos sonores, échos libres et
+// insistances un quart chacun, le rythme pèse autant que les rimes ; en vers
+// contemporain, rimes et échos libres échangent leurs poids. L'atelier
+// n'envoie ses poids que si on les a réglés (settings.weights non nul).
+const POIDS_PAR_REGIME = {
+  classique: { rimes: 1, echos: 0.5, insistances: 0.5, patterns_rythmiques: 1 },
+  contemporain: { rimes: 0.5, echos: 1, insistances: 0.5, patterns_rythmiques: 1 }
+}
+// réglages gardés par un navigateur : les anciens poids par défaut (ou des
+// poids d'avant les critères actuels) redeviennent « par défaut »
+{
+  const w = settings.weights
+  const egaux = (a, b) => Object.keys(b).every(k => Number(a[k]) === b[k])
+  if (w && (!('rimes' in w) || egaux(w, POIDS_PAR_REGIME.classique))) settings.weights = null
+}
+
+// Poids appliqués : ceux réglés à la main, sinon ceux que claudel a pris pour
+// la dernière analyse, sinon les défauts du régime choisi (classique si auto).
+function poidsEffectifs () {
+  if (settings.weights) return settings.weights
+  if (analysis && analysis.criteria) return Object.fromEntries(analysis.criteria.map(c => [c.key, c.weight]))
+  return POIDS_PAR_REGIME[settings.mode === 'contemporain' ? 'contemporain' : 'classique']
 }
 // Calibrations importées (claudel --calibrer), gardées dans ce navigateur
 // seulement : { key: 'importee:…', label, n, stats: { critère: { moyenne,
@@ -77,7 +92,7 @@ let calibrations = [ // replaced by GET /api/calibrations
 // The analysis frame (what the settings page decides). A reference score is
 // only comparable with scores computed in the same frame.
 const frameKey = () => JSON.stringify([settings.mode, settings.registre, settings.calibration,
-  Object.keys(CRIT_SHORT).map(k => Number(settings.weights[k] ?? 1))])
+  settings.weights ? Object.keys(CRIT_SHORT).map(k => Number(settings.weights[k] ?? 1)) : 'défaut'])
 const baselineComparable = () => !!(baseline && analysis && baseline.calibrated === analysis.calibrated &&
   (baseline.frame ? baseline.frame === frameKey() : baseline.calibration === settings.calibration))
 
@@ -419,7 +434,7 @@ function requestBody (extra) {
     mode: settings.mode,
     registre: settings.registre,
     ...corpsCalibration(),
-    weights: settings.weights,
+    ...(settings.weights ? { weights: settings.weights } : {}),
     transcriptions,
     ...extra
   }
@@ -504,7 +519,10 @@ function renderSidebar () {
   renderLine()
   renderReps()
   renderFrame()
-  if (!$('#settings-view').hidden) renderPreview()
+  if (!$('#settings-view').hidden) {
+    renderPreview()
+    if (!settings.weights) renderWeights() // les défauts suivent le régime analysé
+  }
 }
 
 // calibrations du serveur puis importées, sous la forme des réglages
@@ -525,7 +543,9 @@ const calLabel = (key) => key === 'none' ? 'aucune' : (toutesCalibrations().find
 // header summary of the analysis frame (links to the settings page)
 function renderFrame () {
   const mode = settings.mode === 'auto' ? `${esc(analysis ? analysis.mode : '…')} <span class="muted">(auto)</span>` : esc(settings.mode)
-  const w = Object.keys(CRIT_SHORT).map(k => Number(settings.weights[k] ?? 1).toFixed(1).replace(/\.0$/, '')).join('·')
+  const p = poidsEffectifs()
+  const w = Object.keys(CRIT_SHORT).map(k => Number(p[k] ?? 1).toFixed(1).replace(/\.0$/, '')).join('·') +
+    (settings.weights ? '' : ' <span class="muted">(défaut)</span>')
   const reg = settings.registre === 'parle' ? ' <span class="muted">(parlé)</span>' : ''
   $('#frame').innerHTML = `régime <b>${mode}</b>${reg} · calibration <b>${esc(calLabel(settings.calibration))}</b> · poids <b>${w}</b>`
   $('#frame').title = $('#frame').textContent + ' — ouvrir les réglages' // le résumé peut être coupé
@@ -560,7 +580,7 @@ function criteriaRows (comparable) {
       const pos = cal ? 50 + Math.max(-2.5, Math.min(2.5, b)) / 2.5 * 50 : Math.min(100, b / 0.3 * 100)
       base = `<div class="base" style="left:calc(${pos}% - 1px)" title="référence"></div>`
     }
-    const w = Number(settings.weights[c.key] ?? 1)
+    const w = Number(c.weight ?? 1)
     return `<div class="crit" title="brut ${c.raw.toFixed(2)} · densité ${c.density.toFixed(4)}${c.z != null ? ' · z ' + c.z.toFixed(2) : ''}">
       <div class="crit-name">${esc(c.label)}${w !== 1 ? ` <span class="wt">×${w.toFixed(1)}</span>` : ''}</div>
       <div class="crit-val">${fmtScore(v, cal)} ${comparable ? deltaSpan(v - baseline.criteria[c.key], cal) : ''}</div>
@@ -925,10 +945,19 @@ function initImportCalibration () {
   })
 }
 
+function renderWeightsTexte () {
+  $('#weights-defaut').textContent = settings.weights
+    ? 'Poids réglés à la main, pour tous les poèmes.'
+    : `Poids par défaut, selon le régime du poème (ici : ${analysis ? analysis.mode : '…'}) : ` +
+      'en vers classique, rimes 1, échos 0,5 ; en vers contemporain, rimes 0,5, échos 1 ; insistances 0,5 et rythme 1 dans les deux.'
+}
+
 function renderWeights () {
+  const p = poidsEffectifs()
+  renderWeightsTexte()
   $('#weights').innerHTML = Object.keys(CRIT_SHORT).map(k => {
     const label = CRIT_LABELS[k]
-    const w = Number(settings.weights[k] ?? 1)
+    const w = Number(p[k] ?? 1)
     return `<label class="weight"><span>${esc(label || k)}</span>
       <input type="range" min="0" max="3" step="0.1" value="${w}" data-weight="${k}"><output>${w.toFixed(1)}</output></label>`
   }).join('')
@@ -1014,13 +1043,16 @@ function initControls () {
   $('#weights').addEventListener('input', e => {
     const key = e.target.dataset.weight
     if (!key) return
+    // le premier réglage part des poids appliqués à ce moment-là
+    if (!settings.weights) settings.weights = { ...poidsEffectifs() }
     settings.weights[key] = Number(e.target.value)
     e.target.nextElementSibling.textContent = Number(e.target.value).toFixed(1)
     frameChanged(150)
+    renderWeightsTexte() // pas renderWeights : redessiner les curseurs couperait le glissement
   })
   $('#weights-reset').addEventListener('click', () => {
-    settings.weights = { ...POIDS_DEFAUT }
-    renderWeights(); frameChanged()
+    settings.weights = null
+    frameChanged(); renderWeights()
   })
   $('#topk').addEventListener('input', e => {
     settings.topk = Number(e.target.value); $('#topk-out').textContent = settings.topk; saveSettings(); redraw()
@@ -1249,7 +1281,7 @@ function chargerTravail (t) {
   const r = t.reglages
   if (r.mode) settings.mode = r.mode
   if (r.registre) settings.registre = r.registre
-  if (r.poids) settings.weights = { ...settings.weights, ...r.poids }
+  settings.weights = r.poids && Object.keys(r.poids).length ? { ...poidsEffectifs(), ...r.poids } : null
   if (t.calibrationImportee) {
     const meme = importees.find(c => JSON.stringify(c.stats) === JSON.stringify(t.calibrationImportee.stats) && c.n === t.calibrationImportee.n)
     if (meme) settings.calibration = meme.key
