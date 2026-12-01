@@ -57,4 +57,4 @@ end
 
 # Analyse phonétique des vers (espeak-ng par FFI), puis score de densité.
 gem "scansion", "~> 4.1"
-gem "claudel", "~> 0.4"
+gem "claudel", "~> 0.5"
