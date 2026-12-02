@@ -79,6 +79,20 @@ class AnalyseurTest < ActiveSupport::TestCase
     assert_equal [ calcule[:count] ], fusionne[:verses].first[:signature]
   end
 
+  test "apport de chaque vers et motifs rythmiques" do
+    res = Analyseur.instance.analyser(requete([ "la belle rose", "la rose est belle", "la rose belle" ],
+                                              calibration: "none"))
+    apports = res[:verses].map { _1[:apport] }
+    assert apports.all? { _1[:value] >= 0 }
+    assert_in_delta res[:score], apports.sum { _1[:value] }, 1e-9 # sans calibration, les parts font le score
+    res[:criteria].each do |c|
+      assert_in_delta c[:raw], apports.sum { _1[:criteria][c[:key]] }, 1e-9
+    end
+    rythme = res[:criteria].find { _1[:key] == :patterns_rythmiques }
+    assert_in_delta rythme[:raw], res[:rhythm].sum { _1[:total] }, 1e-9
+    assert res[:rhythm].all? { _1[:id].match?(/\Am\d+\z/) && _1[:verses].all? { |v| v.between?(0, 2) } }
+  end
+
   test "poids par défaut selon le régime quand on n'en envoie pas, poids envoyés sinon" do
     vers = [ "Mon enfant, ma sœur,", "Songe à la douceur" ]
     poids = ->(**p) { Analyseur.instance.analyser(requete(vers, **p))[:criteria].to_h { [ _1[:key], _1[:weight] ] } }

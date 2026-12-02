@@ -148,7 +148,8 @@ function buildIndex (a) {
 
   const reps = a.repetitions.map(r => ({ ...r, key: r.type + ':' + r.form, layer: layerOf(r) }))
   const rhymes = a.rhymes.map(r => ({ ...r, key: 'rime:' + r.form }))
-  const byId = new Map([...reps, ...rhymes].map(r => [r.id, r]))
+  const rhythm = (a.rhythm || []).map(m => ({ ...m, color: null }))
+  const byId = new Map([...reps, ...rhymes, ...rhythm].map(r => [r.id, r]))
 
   const shown = reps.filter(r => settings.layers[r.layer]).slice(0, settings.topk)
   assignColors(colorMaps.sons, shown)
@@ -174,7 +175,7 @@ function buildIndex (a) {
       const w = wordOfAbs(o.stop); if (w && w[1] != null) push(wordRhymes, w.join(':'), r)
     }
   }
-  return { loc, reps, rhymes, byId, phoneReps, sylReps, wordReps, phoneRhyme, wordRhymes }
+  return { loc, reps, rhymes, rhythm, byId, phoneReps, sylReps, wordReps, phoneRhyme, wordRhymes }
 }
 
 // ---------------------------------------------------------------------------
@@ -207,7 +208,7 @@ function ouvrirLecture (vi) {
   const texte = texteDuVers(v)
   if (!texte || !settings.layers.ipa) return false
   const valeur = v.reading || v.syllables.map(s => s.text).join('-')
-  edition = { texte, valeur, debut: valeur.length, fin: valeur.length }
+  edition = { texte, valeur, initiale: valeur, debut: valeur.length, fin: valeur.length }
   redessinerIpa()
   // le champ n'apparaît qu'au prochain dessin du calque : d'ici là, rien de
   // ce qui est tapé ne doit aller dans le poème
@@ -222,13 +223,14 @@ function lectureDuVersCourant () {
   return vi >= 0 && ouvrirLecture(vi)
 }
 
-// appliquer : impose edition.valeur (vide = revenir à la lecture calculée)
+// appliquer : impose edition.valeur (vide = revenir à la lecture calculée),
+// sauf si rien n'a changé (la lecture calculée ne devient pas « corrigée »)
 function fermerLecture (appliquer, { rendreLeFocus = true } = {}) {
   if (!edition) return
-  const { texte, valeur } = edition
+  const { texte, valeur, initiale } = edition
   edition = null
   redessinerIpa()
-  if (appliquer) imposerLecture(texte, valeur)
+  if (appliquer && valeur !== initiale) imposerLecture(texte, valeur)
   if (rendreLeFocus) view.focus()
 }
 
@@ -247,8 +249,14 @@ function champLecture (texte) {
   input.type = 'text'; input.className = 'lecture-en-ligne'; input.spellcheck = false
   input.value = edition.valeur
   input.setAttribute('aria-label', 'Lecture du vers')
-  input.title = 'Syllabes séparées par « - », ˈ devant une syllabe accentuée, | en fin de groupe — Entrée pour appliquer, Échap pour annuler'
+  input.title = 'Syllabes séparées par « - », ˈ devant une syllabe accentuée, | en fin de groupe — Entrée ou clic ailleurs pour appliquer, Échap pour annuler'
   const suivre = () => { if (edition) Object.assign(edition, { valeur: input.value, debut: input.selectionStart, fin: input.selectionEnd }) }
+  // largeur du contenu ; le CSS la borne entre la moitié et toute la ligne
+  const ajuster = () => {
+    input.style.width = '0'
+    input.style.width = (input.scrollWidth + 2) + 'px' // + bordures
+  }
+  input.addEventListener('input', ajuster)
   input.addEventListener('input', suivre)
   input.addEventListener('keyup', suivre)
   input.addEventListener('click', suivre)
@@ -256,14 +264,15 @@ function champLecture (texte) {
     if (e.key === 'Enter') { e.preventDefault(); fermerLecture(true) }
     if (e.key === 'Escape') { e.preventDefault(); fermerLecture(false) }
   })
-  // quitter le champ annule ; un champ retiré par un nouveau dessin du calque
-  // (analyse, mise en page) n'est pas un abandon : son remplaçant reprend
+  // quitter le champ applique ; un champ retiré par un nouveau dessin du calque
+  // (analyse, mise en page) n'est pas un départ : son remplaçant reprend
   input.addEventListener('blur', () => setTimeout(() => {
-    if (edition && edition.texte === texte && input.isConnected && document.activeElement !== input) fermerLecture(false, { rendreLeFocus: false })
+    if (edition && edition.texte === texte && input.isConnected && document.activeElement !== input) fermerLecture(true, { rendreLeFocus: false })
   }, 0))
   // le calque insère le champ juste après ce dessin, dans la même tâche
   queueMicrotask(() => {
     if (!input.isConnected || !edition) return
+    ajuster()
     input.focus()
     input.setSelectionRange(edition.debut, edition.fin)
   })
@@ -311,15 +320,17 @@ function renderIpa (vi) {
   const corrigee = !!transcriptions[texte]
   if (edition && edition.texte === texte) {
     root.classList.add('edition')
-    root.append(champLecture(texte))
-    if (corrigee) {
-      const retablir = document.createElement('button')
-      retablir.type = 'button'; retablir.className = 'retablir-lecture'; retablir.innerHTML = icone('retour')
-      retablir.title = 'Revenir à la lecture calculée'; retablir.setAttribute('aria-label', retablir.title)
-      retablir.addEventListener('mousedown', e => e.preventDefault()) // garder le focus du champ
-      retablir.addEventListener('click', () => { edition.valeur = ''; fermerLecture(true) })
-      root.append(retablir)
-    }
+    const champ = champLecture(texte)
+    // ↺ dès que la lecture diffère de la calculée : corrigée, ou en cours de modification
+    const retablir = document.createElement('button')
+    retablir.type = 'button'; retablir.className = 'retablir-lecture'; retablir.innerHTML = icone('retour')
+    retablir.title = 'Revenir à la lecture calculée'; retablir.setAttribute('aria-label', retablir.title)
+    retablir.addEventListener('mousedown', e => e.preventDefault()) // garder le focus du champ
+    retablir.addEventListener('click', () => { edition.valeur = ''; fermerLecture(true) })
+    const montrer = () => { retablir.hidden = !(corrigee || champ.value !== edition.initiale) }
+    champ.addEventListener('input', montrer)
+    montrer()
+    root.append(champ, retablir)
     return root
   }
   const syls = document.createElement('span'); syls.className = 'syls'
@@ -388,7 +399,7 @@ function renderIpa (vi) {
   editer.dataset.lecture = vi
   editer.title = (v.impose ? 'Lecture corrigée à la main — la modifier' : 'Corriger la lecture') + ' (Alt+L)'
   editer.setAttribute('aria-label', editer.title)
-  root.append(syls, meta, editer)
+  root.append(syls, editer, meta)
   return root
 }
 
@@ -486,6 +497,9 @@ function buildDecorations (state) {
       if (classes.length > 1 || style.length) items.push([from, to, Decoration.mark({ attributes: attrs })])
     })
     if (settings.layers.ipa) items.push([line.from, line.from, Decoration.line({ class: 'has-ipa', ipaVerse: vi })])
+    // motifs rythmiques du vers : la ligne entière s'éclaire au survol du motif
+    const motifs = index.rhythm.filter(m => m.verses.includes(vi))
+    if (motifs.length) items.push([line.from, line.from, Decoration.line({ class: motifs.map(m => 'r-' + m.id).join(' ') })])
   })
   return Decoration.set(items.map(([f, t, d]) => d.range(f, t)), true)
 }
@@ -514,6 +528,32 @@ const versionsGutter = gutter({
   initialSpacer: () => new VersionsMarker(9)
 })
 
+// gutter bar: the line's share of what makes the score (Claudel.par_vers)
+class ApportMarker extends GutterMarker {
+  constructor (frac, title) { super(); this.frac = frac; this.title = title }
+  eq (o) { return o.frac === this.frac && o.title === this.title }
+  toDOM () {
+    const el = document.createElement('span'); el.className = 'apport-bar'
+    const fill = document.createElement('span'); fill.style.width = `${Math.round(this.frac * 100)}%`
+    el.appendChild(fill); el.title = this.title
+    return el
+  }
+}
+
+const apportGutter = gutter({
+  class: 'cm-apport-gutter',
+  lineMarker (view, block) {
+    if (!analysis) return null
+    const n = view.state.doc.lineAt(block.from).number - 1
+    const v = analysis.verses.find(x => x.line === n)
+    if (!v || !v.apport) return null
+    const tot = apportsDuPoeme()
+    return new ApportMarker(tot.max > 0 ? v.apport.value / tot.max : 0, titreApport(v, tot))
+  },
+  lineMarkerChange: (update) => update.transactions.some(tr => tr.effects.some(e => e.is(refreshDecos))),
+  initialSpacer: () => new ApportMarker(0, '')
+})
+
 const decoField = StateField.define({
   create: () => Decoration.none,
   update (decos, tr) {
@@ -540,7 +580,7 @@ function scheduleAnalysis (delay = 280) {
 function corpsCalibration () {
   const imp = importeeChoisie()
   return imp
-    ? { calibration: 'importee', calibration_importee: { stats: imp.stats, n: imp.n } }
+    ? { calibration: 'importee', calibration_importee: { stats: imp.stats, n: imp.n, centiles_score: imp.centiles_score } }
     : { calibration: settings.calibration.startsWith('importee:') ? 'reference' : settings.calibration }
 }
 
@@ -664,22 +704,43 @@ function renderFrame () {
     (settings.weights ? '' : ' <span class="muted">(défaut)</span>')
   const reg = settings.registre === 'parle' ? ' <span class="muted">(parlé)</span>' : ''
   $('#frame').innerHTML = `régime <b>${mode}</b>${reg} · calibration <b>${esc(calLabel(settings.calibration))}</b> · poids <b>${w}</b>`
-  $('#frame').title = $('#frame').textContent + ' — ouvrir les réglages' // le résumé peut être coupé
+  const ouverts = location.hash === '#reglages'
+  $('#frame').title = 'Cadre d\'analyse : ' + $('#frame').textContent + // le résumé peut être coupé
+    (ouverts ? ' — revenir à l’éditeur' : ' — ouvrir les réglages')
 }
 
 function renderScore () {
   const scoreEl = $('#score'); const sub = $('#score-sub'); const crit = $('#criteria')
+  // « Mémoriser ce score », puis « Remplacer par ce score » : grisé tant que
+  // le poème a le score mémorisé (cliquer ne changerait rien)
+  const bouton = $('#baseline-set')
+  const inchange = !!(baseline && analysis && baselineComparable() && analysis.score === baseline.score &&
+    analysis.criteria.every(c => critValue(c) === baseline.criteria[c.key]))
+  bouton.textContent = baseline ? 'Remplacer par ce score' : 'Mémoriser ce score'
+  // aria-disabled plutôt que disabled : le title (qui dit pourquoi) reste visible
+  bouton.setAttribute('aria-disabled', String(!analysis || inchange))
+  bouton.title = inchange
+    ? 'C’est le score mémorisé : modifiez le poème, puis remplacez-le si vous voulez comparer à ce nouvel état'
+    : baseline
+      ? 'Mémoriser le score actuel à la place de l’ancien : la suite se compare à lui'
+      : 'Mémorise le score actuel du poème : vos modifications et les versions d’un vers se comparent ensuite à lui'
   $('#baseline-clear').hidden = !baseline
   if (!analysis) { scoreEl.textContent = '—'; sub.textContent = ''; crit.innerHTML = ''; return }
   const cal = analysis.calibrated
   const comparable = baselineComparable()
   scoreEl.innerHTML = fmtScore(analysis.score, cal) + (cal ? '<span class="muted" style="font-size:16px"> σ</span>' : '')
   sub.innerHTML = (cal ? `σ vs corpus ${esc(calLabel(settings.calibration))}` : 'densité brute (sans calibration)') +
-    (comparable ? ` · vs réf. ${deltaSpan(analysis.score - baseline.score, cal)}` : baseline ? ' · <span title="référence fixée avec d\'autres réglages">réf. non comparable</span>' : '')
+    (analysis.percentile != null ? ` · <b>plus dense que ${Math.round(analysis.percentile)} %</b> de ses poèmes` : '') +
+    (comparable ? ` · vs mémorisé ${deltaSpan(analysis.score - baseline.score, cal)}` : baseline ? ' · <span title="score mémorisé avec d\'autres réglages">score mémorisé non comparable</span>' : '')
   crit.innerHTML = criteriaRows(comparable)
 }
 
+// Rang centile d'un critère dans le corpus de calibration (null sans
+// calibration, ou avec une calibration sans centiles : antérieure à claudel 0.6).
+const centiles = () => analysis.calibrated && analysis.criteria.every(c => c.percentile != null)
+
 function criteriaRows (comparable) {
+  if (centiles()) return criteriaRowsCentiles(comparable)
   const cal = analysis.calibrated
   return analysis.criteria.map(c => {
     const v = critValue(c)
@@ -694,13 +755,31 @@ function criteriaRows (comparable) {
     if (comparable && baseline.criteria[c.key] != null) {
       const b = baseline.criteria[c.key]
       const pos = cal ? 50 + Math.max(-2.5, Math.min(2.5, b)) / 2.5 * 50 : Math.min(100, b / 0.3 * 100)
-      base = `<div class="base" style="left:calc(${pos}% - 1px)" title="référence"></div>`
+      base = `<div class="base" style="left:calc(${pos}% - 1px)" title="score mémorisé"></div>`
     }
     const w = Number(c.weight ?? 1)
     return `<div class="crit" title="brut ${c.raw.toFixed(2)} · densité ${c.density.toFixed(4)}${c.z != null ? ' · z ' + c.z.toFixed(2) : ''}">
       <div class="crit-name">${esc(c.label)}${w !== 1 ? ` <span class="wt">×${w.toFixed(1)}</span>` : ''}</div>
       <div class="crit-val">${fmtScore(v, cal)} ${comparable ? deltaSpan(v - baseline.criteria[c.key], cal) : ''}</div>
       <div class="crit-bar">${cal ? '<div class="zero"></div>' : ''}<div class="fill" style="${fill}"></div>${base}</div>
+    </div>`
+  }).join('')
+}
+
+// Critères lus en centiles : « 85 % » = plus dense que 85 % des poèmes du
+// corpus. Le z reste dans l'infobulle (c'est lui qui entre dans le score).
+function criteriaRowsCentiles (comparable) {
+  const bases = comparable && baseline.percentiles
+  return analysis.criteria.map(c => {
+    const p = c.percentile
+    const b = bases ? bases[c.key] : null
+    const base = b != null ? `<div class="base" style="left:calc(${b}% - 1px)" title="score mémorisé : ${Math.round(b)} %"></div>` : ''
+    const w = Number(c.weight ?? 1)
+    const title = `plus dense que ${p.toFixed(1)} % des poèmes du corpus · z ${c.z.toFixed(2)} · brut ${c.raw.toFixed(2)} · densité ${c.density.toFixed(4)}`
+    return `<div class="crit" title="${esc(title)}">
+      <div class="crit-name">${esc(c.label)}${w !== 1 ? ` <span class="wt">×${w.toFixed(1)}</span>` : ''}</div>
+      <div class="crit-val">${Math.round(p)} % ${b != null ? deltaSpan(p - b, true, 0) : ''}</div>
+      <div class="crit-bar"><div class="zero" title="médiane du corpus"></div><div class="fill" style="left:0;width:${p}%"></div>${base}</div>
     </div>`
   }).join('')
 }
@@ -733,6 +812,34 @@ function imposerLecture (texte, lecture) {
   scheduleAnalysis(0)
 }
 
+// Part d'un vers dans les échos, rimes et motifs du poème (Claudel.par_vers) :
+// chaque paire compte pour moitié à chacun de ses deux vers.
+function apportsDuPoeme () {
+  const vs = analysis ? analysis.verses.filter(v => v.apport) : []
+  const total = vs.reduce((t, v) => t + Math.max(0, v.apport.value), 0)
+  const max = vs.reduce((m, v) => Math.max(m, v.apport.value), 0)
+  const parCritere = {}
+  for (const v of vs) for (const [k, x] of Object.entries(v.apport.criteria)) parCritere[k] = (parCritere[k] || 0) + x
+  return { total, max, parCritere }
+}
+
+function titreApport (v, tot) {
+  const part = tot.total > 0 ? Math.round(v.apport.value / tot.total * 100) : 0
+  const crits = analysis.criteria.map(c => {
+    const t = tot.parCritere[c.key] || 0
+    return `${c.label} : ${t > 0 ? Math.round(v.apport.criteria[c.key] / t * 100) : 0} %`
+  })
+  return `Ce vers porte ${part} % de ce qui fait le score (échos et rimes partagés avec l'autre vers, ` +
+    `insistances et motifs rythmiques entre leurs vers)\n${crits.join('\n')}`
+}
+
+function partDuVers (v) {
+  if (!v.apport) return ''
+  const tot = apportsDuPoeme()
+  const part = tot.total > 0 ? Math.round(v.apport.value / tot.total * 100) : 0
+  return `<span title="${esc(titreApport(v, tot))}">part <b>${part} %</b></span>`
+}
+
 function renderLine () {
   const info = $('#line-info'); const vbox = $('#variants'); const title = $('#line-title')
   const lineNo = cursorLine()
@@ -748,6 +855,7 @@ function renderLine () {
         <span><b>${esc(v.count)}</b> syll.</span>
         <span>groupes <b>${esc(v.signature.join(' + ') || '—')}</b></span>
         <span>rég. <b>${esc(v.regularity)}</b></span>
+        ${partDuVers(v)}
         ${f ? `<span title="score du poème − score du poème sans ce vers${'\n'}${esc(analysis.criteria.map(c => `${c.label} : ${fmtScore(f.criteria[c.key], cal)}`).join('\n'))}">apport ${deltaSpan(f.delta, cal)}</span>` : ''}
       </div>` + (v.avertissements.length ? `<div class="warn">⚠ ${esc(v.avertissements.join(' · '))}</div>` : '')
   }
@@ -756,7 +864,7 @@ function renderLine () {
   const current = lineNo < view.state.doc.lines ? view.state.doc.line(lineNo + 1).text : ''
   if (!list.filter(t => t !== current).length) {
     vbox.innerHTML = `<div class="wb-empty muted small">${current.trim()
-      ? 'Aucune autre version de ce vers. Écrivez-en une ci-dessus : son score pour le poème entier s\'affiche ici, comparé au poème actuel et à la référence.'
+      ? 'Aucune autre version de ce vers. Écrivez-en une ci-dessus : son score pour le poème entier s\'affiche ici, comparé au poème actuel et au score mémorisé.'
       : ''}</div>`
     return
   }
@@ -770,7 +878,7 @@ function renderLine () {
   const scored = rows.map(resOf).filter(Boolean)
   const best = scored.length > 1 ? Math.max(...scored.map(r => r.score)) : null
   const scale = Math.max(cal ? 0.25 : 0.005, ...scored.map(r => curRes ? Math.abs(r.score - curRes.score) : 0))
-  vbox.innerHTML = `<div class="vtable-head"><span>version · score du poème avec elle</span><span>vs actuel</span><span>vs réf.</span></div>` +
+  vbox.innerHTML = `<div class="vtable-head"><span>version · score du poème avec elle</span><span>vs actuel</span><span>vs mémorisé</span></div>` +
     rows.map(text => {
       const r = resOf(text)
       const isCur = text === current
@@ -813,7 +921,7 @@ function renderPreview () {
   box.innerHTML = `<div class="preview-score">
       <span class="score">${fmtScore(analysis.score, cal)}${cal ? '<span class="muted" style="font-size:16px"> σ</span>' : ''}</span>
       <span class="muted">${analysis.verses.length} vers · régime ${esc(analysis.mode)} · ${cal ? 'σ vs corpus ' + esc(calLabel(settings.calibration)) : 'densités brutes'}</span>
-      ${baseline ? (comparable ? `<span>vs réf. ${deltaSpan(analysis.score - baseline.score, cal)}</span>` : '<span class="muted small">La référence a été fixée dans un autre cadre : elle ne se compare plus. Fixez-en une nouvelle depuis l\'éditeur.</span>') : ''}
+      ${baseline ? (comparable ? `<span>vs mémorisé ${deltaSpan(analysis.score - baseline.score, cal)}</span>` : '<span class="muted small">Le score a été mémorisé avec d\'autres réglages : il ne se compare plus. Remplacez-le par le score actuel pour comparer à nouveau.</span>') : ''}
     </div>${criteriaRows(comparable)}`
 }
 
@@ -821,6 +929,7 @@ function renderReps () {
   const box = $('#reps')
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === settings.tab))
   if (!index) { box.innerHTML = ''; return }
+  if (settings.tab === 'rythme') { box.innerHTML = rythmeHtml(); return }
   const list = settings.tab === 'sons' ? index.reps : index.rhymes
   const keys = settings.tab === 'sons' ? ['echos', 'insistances'] : ['rimes']
   const crits = analysis.criteria.filter(c => keys.includes(c.key))
@@ -848,11 +957,40 @@ function renderReps () {
   }).join('')
 }
 
+// Onglet Rythme : motifs du critère « patterns rythmiques » (vers aux groupes
+// de même taille, signature dominante reprise), puis la signature de chaque vers.
+function rythmeHtml () {
+  const motifs = index.rhythm
+  const crit = analysis.criteria.find(c => c.key === 'patterns_rythmiques')
+  const vers = (vi) => `v${vi + 1} « ${esc(texteDuVers(analysis.verses[vi]))} »`
+  const items = motifs.map(m => {
+    const share = crit && crit.raw > 0 ? Math.round(m.total / crit.raw * 100) : 0
+    const tag = m.type === 'recurrence'
+      ? `signature reprise dans ${m.verses.length} vers`
+      : `vers régulier (régularité ${m.value})`
+    const titre = m.type === 'recurrence'
+      ? `la signature la plus fréquente du poème : +1 par vers au-delà du premier`
+      : `groupes de même taille dans le vers : +1 par taille répétée, +1 par paire voisine égale`
+    return `<details class="rep ${pinnedRep === m.id ? 'pinned' : ''}" data-rep="${esc(m.id)}">
+      <summary title="${esc(titre)}">
+        <span class="swatch"></span>
+        <span class="form">${esc(m.signature.join('+'))}</span>
+        <span class="tag">${esc(tag)}</span>
+        <span class="tot" title="contribution au score brut du critère">${m.total.toFixed(2)} <span class="muted">${share}%</span></span>
+      </summary>
+      <div class="pairs">${m.verses.map(vi => `<div>${vers(vi)}</div>`).join('')}</div>
+    </details>`
+  }).join('')
+  const sigs = analysis.verses.map((v, vi) => `<span title="${esc(texteDuVers(v))}">v${vi + 1} <b>${esc(v.signature.join('+') || '—')}</b></span>`).join(' · ')
+  return (items || '<span class="muted small">Aucun motif : aucun vers n’a deux groupes de même taille, aucune signature ne revient.</span>') +
+    `<div class="signatures small muted">Groupes de chaque vers (syllabes) : ${sigs}</div>`
+}
+
 // highlight every occurrence of one repetition (text + phonetic layers)
 function updateHot () {
   const id = pinnedRep || hotRep
-  // l'identifiant entre dans une règle CSS : seulement « g12 » ou « r3 »
-  const rep = id && /^[gr]\d+$/.test(id) && index && index.byId.get(id)
+  // l'identifiant entre dans une règle CSS : seulement « g12 », « r3 » ou « m0 »
+  const rep = id && /^[grm]\d+$/.test(id) && index && index.byId.get(id)
   const color = rep ? (rep.color || 'var(--accent)') : null
   $('#hot-style').textContent = rep
     ? `.r-${id} { background-color: ${tint(color, 38)} !important; outline: 1.5px solid ${color}; outline-offset: 1px; }`
@@ -964,6 +1102,7 @@ const view = new EditorView({
       keymap.of([{ key: 'Alt-l', run: lectureDuVersCourant }, { key: 'Alt-Enter', run: keepVariant }, { key: 'Alt-ArrowUp', run: () => cycleVariant(-1) }, { key: 'Alt-ArrowDown', run: () => cycleVariant(1) }, ...defaultKeymap, ...historyKeymap]),
       decoField,
       ipaLayer,
+      apportGutter,
       versionsGutter,
       EditorView.updateListener.of(update => {
         if (update.docChanged) {
@@ -1020,14 +1159,14 @@ function initImportCalibration () {
     const f = e.target.files[0]
     e.target.value = ''
     if (!f) return
-    if (f.size > 16 * 1024) { dire('Fichier trop gros pour une calibration (16 Ko au plus).', true); return }
+    if (f.size > 64 * 1024) { dire('Fichier trop gros pour une calibration (64 Ko au plus).', true); return }
     dire('Vérification…')
     try {
-      const { stats, n } = await post('/api/calibrations/verifier', { contenu: await f.text() })
+      const { stats, n, centiles_score: centilesScore } = await post('/api/calibrations/verifier', { contenu: await f.text() })
       const label = (prompt('Nom de cette calibration :', f.name.replace(/\.json$/i, '')) || '').trim().slice(0, 80)
       if (!label) { dire(''); return }
       const key = 'importee:' + Date.now().toString(36)
-      importees.push({ key, label, n, stats }); saveImportees()
+      importees.push({ key, label, n, stats, centiles_score: centilesScore }); saveImportees()
       settings.calibration = key
       renderCalibrationChoices(); frameChanged()
       dire(`« ${label} » importée (${n} poèmes) et choisie.`)
@@ -1086,6 +1225,14 @@ function route () {
   $('#editor-view').hidden = onSettings
   $('#settings-view').hidden = !onSettings
   document.body.classList.toggle('settings', onSettings)
+  // le résumé du cadre et « Réglages » ouvrent les réglages, puis y ramènent
+  // de là à l'éditeur
+  for (const lien of [$('#frame'), $('#settings-link')]) {
+    lien.setAttribute('href', onSettings ? '#' : '#reglages')
+    lien.setAttribute('aria-pressed', String(onSettings))
+  }
+  $('#settings-link').title = onSettings ? 'Revenir à l’éditeur' : 'Ouvrir les réglages'
+  renderFrame()
   if (onSettings) { renderSettings(); return }
   view.requestMeasure()
   redraw(); renderSidebar()
@@ -1174,14 +1321,15 @@ function initControls () {
   }).catch(() => {})
 
   // ---- editor page ----
-  $('#baseline-set').addEventListener('click', () => {
-    if (!analysis) return
+  $('#baseline-set').addEventListener('click', e => {
+    if (!analysis || e.currentTarget.getAttribute('aria-disabled') === 'true') return
     baseline = {
       score: analysis.score,
       calibrated: analysis.calibrated,
       calibration: settings.calibration,
       frame: frameKey(),
-      criteria: Object.fromEntries(analysis.criteria.map(c => [c.key, critValue(c)]))
+      criteria: Object.fromEntries(analysis.criteria.map(c => [c.key, critValue(c)])),
+      percentiles: Object.fromEntries(analysis.criteria.map(c => [c.key, c.percentile]))
     }
     store.set('baseline', baseline); renderScore(); renderLine()
   })
@@ -1244,6 +1392,7 @@ function initControls () {
     if (quoi === 'poeme') telecharger(view.state.doc.toString(), nom + '.txt', 'text/plain')
     if (quoi === 'travail') telecharger(exporterTravail(etatDuTravail()), nom + '.atelier.json', 'application/json')
     if (quoi === 'poeme' || quoi === 'travail') definirEtat({ ...etatPoeme, modifie: false })
+    if (quoi === 'labo') envoyerAuLabo()
     if (quoi === 'rapport') {
       if (!analysis) { setStatus('Rien à exporter : le poème est vide ou pas encore analysé.', true); return }
       telecharger(rapportTexte(analysis, {
@@ -1383,6 +1532,18 @@ function telecharger (contenu, nom, type) {
 }
 
 // Tout ce qu'il faut pour reprendre la session ailleurs ou plus tard.
+// Développement : le travail (lectures corrigées comprises) va dans
+// poems/lab/corrections, où lab/corrections_atelier.rb le reprend.
+async function envoyerAuLabo () {
+  try {
+    const r = await post('/labo/corrections', JSON.parse(exporterTravail(etatDuTravail())))
+    definirEtat({ ...etatPoeme, modifie: false })
+    setStatus(`Envoyé au labo : ${r.fichier} (${r.lectures} lecture${r.lectures > 1 ? 's' : ''} corrigée${r.lectures > 1 ? 's' : ''}).`)
+  } catch (err) {
+    setStatus('Envoi au labo impossible : ' + err.message, true)
+  }
+}
+
 function etatDuTravail () {
   const texte = view.state.doc.toString()
   const vers = new Set(texte.split('\n').map(l => l.trim()))
@@ -1427,7 +1588,8 @@ function chargerTravail (t) {
 function renderPoemeTitre () {
   const el = $('#poeme-titre')
   el.textContent = poeme.titre || 'Sans titre'
-  el.title = 'Gardé dans ce navigateur seulement — cliquer pour renommer'
+  el.classList.toggle('vide', !poeme.titre)
+  el.title = 'Renommer le poème (gardé dans ce navigateur seulement)'
 }
 
 const nomDeFichier = (titre) => (titre || 'poeme').normalize('NFKD').replace(/\p{Mn}/gu, '')

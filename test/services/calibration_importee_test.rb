@@ -22,12 +22,29 @@ class CalibrationImporteeTest < ActiveSupport::TestCase
     assert importee[:calibrated]
   end
 
+  test "les centiles d'un fichier passent dans la forme compacte et donnent des rangs centiles" do
+    contenu = modifier do |d|
+      d["stats"].each_value { |st| st["centiles"] = (0..100).map { _1 / 1000.0 } }
+      d["centiles_score"] = (0..100).map { (_1 - 50) / 10.0 }
+    end
+    compacte = JSON.parse(JSON.generate(CalibrationImportee.depuis_fichier(contenu).compacte))
+    assert_equal 101, compacte["centiles_score"].size
+    res = Analyseur.instance.analyser(RequeteAnalyse.new({ "lines" => [ "Mon enfant, ma sœur,", "Songe à la douceur" ],
+                                                           "calibration" => "importee",
+                                                           "calibration_importee" => compacte }))
+    assert res[:criteria].all? { _1[:percentile].between?(0, 100) }
+    assert res[:percentile].between?(0, 100)
+  end
+
   test "fichiers refusés, avec un message clair" do
     {
       "pas du JSON" => /mal formé/,
       "[1, 2]" => /pas une calibration/,
       ("{\"a\":" * 50) + "1" + ("}" * 50) => /mal formé/,
-      " " * 17_000 => /trop gros/,
+      " " * 70_000 => /trop gros/,
+      modifier { _1["stats"]["rimes"]["centiles"] = [ 0.1 ] * 100 } => /centiles de « rimes »/,
+      modifier { |d| d["stats"]["rimes"]["centiles"] = (0..100).map { 1.0 - (_1 / 100.0) } } => /centiles de « rimes »/,
+      modifier { _1["centiles_score"] = [ "1" ] * 101 } => /centiles de « score »/,
       modifier { _1["reglages"]["lambda_rime"] = 9.0 } => /autres réglages/,
       modifier { _1.delete("reglages") } => /autres réglages/,
       modifier { _1["stats"].delete("echos") } => /« echos » manquant/,

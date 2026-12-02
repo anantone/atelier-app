@@ -17,6 +17,9 @@ Rails.application.routes.draw do
     get "exemples" => "analyses#exemples"
   end
 
+  # Développement : envoyer un travail corrigé au laboratoire (poems/lab).
+  post "labo/corrections" => "labo#corrections" if Rails.env.local?
+
   # Santé de l'application (load balancers, supervision).
   get "up" => "rails/health#show", as: :rails_health_check
 end

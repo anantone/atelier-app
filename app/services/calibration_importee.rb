@@ -8,7 +8,7 @@
 # Les nombres sont bornés : un écart-type minuscule donnerait des z
 # démesurés (jusqu'à l'infini, que JSON ne sait pas écrire).
 class CalibrationImportee
-  FICHIER_MAX = 16.kilobytes
+  FICHIER_MAX = 64.kilobytes # centiles compris (claudel 0.6)
   N_MAX = 10_000_000
   MOYENNE_MAX = 10.0
   ECART_TYPE_MIN = 1e-6
@@ -17,7 +17,9 @@ class CalibrationImportee
 
   Invalide = RequeteAnalyse::Invalide
 
-  attr_reader :stats, :n
+  SCORE_MAX = 1000.0 # bornes des centiles du score (en écarts-types)
+
+  attr_reader :stats, :n, :centiles_score
 
   # Fichier entier, tel qu'écrit par `claudel --calibrer` : vérifie aussi que
   # ses réglages de critères sont ceux de l'atelier (sinon les z ne se
@@ -25,7 +27,7 @@ class CalibrationImportee
   # @param contenu [String] texte du fichier JSON
   def self.depuis_fichier(contenu)
     raise Invalide, "fichier attendu" unless contenu.is_a?(String)
-    raise Invalide, "fichier trop gros pour une calibration (16 Ko au plus)" if contenu.bytesize > FICHIER_MAX
+    raise Invalide, "fichier trop gros pour une calibration (64 Ko au plus)" if contenu.bytesize > FICHIER_MAX
 
     donnees = JSON.parse(contenu, max_nesting: 10)
     raise Invalide, "ce fichier n'est pas une calibration de claudel" unless donnees.is_a?(Hash) && donnees.key?("stats")
@@ -43,7 +45,8 @@ class CalibrationImportee
   end
 
   # Forme compacte renvoyée par le navigateur à chaque analyse.
-  # @param donnees [Hash] { "stats" => { critère => { "moyenne", "ecart_type" } }, "n" }
+  # @param donnees [Hash] { "stats" => { critère => { "moyenne", "ecart_type", "centiles"? } }, "n",
+  #   "centiles_score"? }
   def self.depuis_compacte(donnees)
     raise Invalide, "calibration importée manquante" unless donnees.is_a?(Hash)
 
@@ -53,15 +56,19 @@ class CalibrationImportee
   def initialize(donnees)
     @n = lire_n(donnees["n"])
     @stats = lire_stats(donnees["stats"])
+    @centiles_score = lire_centiles(donnees["centiles_score"], "score", -SCORE_MAX, SCORE_MAX)
   end
 
   # Pour le navigateur.
   def compacte
-    { stats: @stats, n: @n }
+    { stats: @stats, n: @n, centiles_score: @centiles_score }.compact
   end
 
+  # (claudel < 0.6 ne connaît pas les centiles : il ignore alors ceux du score)
   def pour_claudel
-    Claudel::Calibration.new(stats: @stats, n: @n, reglages: {})
+    champs = { stats: @stats, n: @n, reglages: {} }
+    champs[:centiles_score] = @centiles_score if Claudel::Calibration.members.include?(:centiles_score)
+    Claudel::Calibration.new(**champs)
   end
 
   private
@@ -82,9 +89,23 @@ class CalibrationImportee
       stat = valeur[critere.to_s] || valeur[critere]
       raise Invalide, "calibration : critère « #{critere} » manquant" unless stat.is_a?(Hash)
 
+      cents = lire_centiles(stat["centiles"] || stat[:centiles], critere, 0.0, MOYENNE_MAX)
       [ critere, { moyenne: nombre(stat, "moyenne", critere, 0.0, MOYENNE_MAX),
-                   ecart_type: nombre(stat, "ecart_type", critere, ECART_TYPE_MIN, ECART_TYPE_MAX) } ]
+                   ecart_type: nombre(stat, "ecart_type", critere, ECART_TYPE_MIN, ECART_TYPE_MAX),
+                   centiles: cents }.compact ]
     end
+  end
+
+  # Centiles (claudel 0.6) : facultatifs ; sinon 101 nombres croissants bornés.
+  def lire_centiles(valeur, quoi, min, max)
+    return nil if valeur.nil?
+
+    ok = valeur.is_a?(Array) && valeur.size == 101 &&
+         valeur.all? { |x| x.is_a?(Numeric) && x.to_f.finite? && x.to_f.between?(min, max) } &&
+         valeur.each_cons(2).all? { |a, b| a <= b }
+    raise Invalide, "calibration : centiles de « #{quoi} » invalides (101 nombres croissants attendus)" unless ok
+
+    valeur.map(&:to_f)
   end
 
   def nombre(stat, cle, critere, min, max)

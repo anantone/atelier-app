@@ -32,6 +32,8 @@ body { background: var(--bg); color: var(--ink); font: 14px/1.4 var(--sans); dis
 button, select, input { font: inherit; color: inherit; }
 button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
 button:hover { border-color: var(--accent); }
+button[aria-disabled="true"] { opacity: .45; cursor: default; }
+button[aria-disabled="true"]:hover { border-color: var(--line); }
 select { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 2px 4px; }
 
 a { color: var(--accent); }
@@ -47,6 +49,8 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .frame { margin-left: auto; color: var(--muted); text-decoration: none; font-size: 12px; border: 1px dashed var(--line); border-radius: 6px; padding: 3px 8px;
   flex: 0 1 auto; min-width: 12em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .frame:hover { border-color: var(--accent); color: var(--ink); }
+/* réglages ouverts : le résumé et « Réglages » ramènent à l'éditeur */
+.frame[aria-pressed="true"], #settings-link[aria-pressed="true"] { border-style: solid; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
 .frame b { color: var(--ink); font-weight: 500; }
 body.settings #file-controls { visibility: hidden; }
 body.settings #settings-link { border-color: var(--accent); color: var(--accent); }
@@ -144,8 +148,11 @@ button.aide:hover, button.aide[aria-expanded="true"] { color: var(--accent); bor
 /* ---- settings ---- */
 #settings-view, #corpus-view { flex: 1; overflow: auto; }
 body.corpus #corpus-link { border-color: var(--accent); color: var(--accent); }
-.poeme-titre { font: 600 15px var(--serif); max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-button.poeme-titre { color: var(--ink); text-decoration: none; cursor: pointer; }
+button.poeme-titre { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 600 15px var(--serif); color: var(--ink); cursor: pointer;
+  text-decoration: underline dotted var(--muted); text-decoration-thickness: 1px; text-underline-offset: 4px; }
+button.poeme-titre.vide { font-style: italic; font-weight: 400; color: var(--muted); }
+button.poeme-titre:hover, button.poeme-titre:focus-visible { text-decoration-style: solid; text-decoration-color: var(--accent); }
 .corpus-liste { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
 .corpus-liste label, .corpus-liste .ligne { display: flex; gap: 8px; align-items: baseline; }
 .corpus-liste .ligne span { flex: 1; }
@@ -190,8 +197,8 @@ button.poeme-titre { color: var(--ink); text-decoration: none; cursor: pointer; 
 .ipa-layer { pointer-events: none; }
 
 .ipa { position: absolute; height: 26px; display: flex; align-items: baseline; gap: 16px; font: 15px/26px var(--ipa); color: var(--ipa-ink); white-space: nowrap; }
-.ipa .syls { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.ipa .meta { flex: none; }
+.ipa .syls { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ipa .meta { flex: none; margin-left: auto; }
 .ipa .ph, .ipa .syl, .ipa .meta, .ipa .sep, .ipa .gsep { pointer-events: auto; }
 /* accents et groupes se corrigent d'un clic sur la ligne phonétique */
 .ipa .syl, .ipa .sep, .ipa .gsep { cursor: pointer; }
@@ -204,14 +211,15 @@ button.poeme-titre { color: var(--ink); text-decoration: none; cursor: pointer; 
 .ipa .gsep { padding: 0 4px; opacity: .7; }
 .ipa .gsep.cesure.traversee { opacity: .3; }
 /* ✎ : corriger la lecture sur la ligne phonétique même */
-.ipa .editer-lecture, .ipa .retablir-lecture { flex: none; display: inline-flex; align-items: center; align-self: center; pointer-events: auto; cursor: pointer; border: 0; background: none; padding: 2px; margin-left: -8px; color: var(--muted); }
+.ipa .editer-lecture, .ipa .retablir-lecture { flex: none; display: inline-flex; align-items: center; align-self: center; pointer-events: auto; cursor: pointer; border: 0; background: none; padding: 2px; margin-left: -10px; color: var(--muted); }
 .ipa .editer-lecture svg, .ipa .retablir-lecture svg { width: 16px; height: 16px; }
 .ipa .editer-lecture:hover, .ipa .retablir-lecture:hover { color: var(--accent); }
 .ipa .editer-lecture.impose { color: var(--accent); }
 .ipa.edition { align-items: center; gap: 6px; }
-.ipa .lecture-en-ligne { flex: 1; min-width: 0; height: 24px; box-sizing: border-box; pointer-events: auto; padding: 0 6px; font: 15px var(--ipa); color: var(--ink); background: var(--bg); border: 1px solid var(--accent); border-radius: 4px; }
+.ipa .lecture-en-ligne { flex: 0 1 auto; min-width: 50%; max-width: 100%; height: 24px; box-sizing: border-box; pointer-events: auto; padding: 0 6px; font: 15px var(--ipa); color: var(--ink); background: var(--bg); border: 1px solid var(--accent); border-radius: 4px; }
 .ipa .lecture-en-ligne:focus { outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
 .ipa.edition .retablir-lecture { margin-left: 0; }
+.ipa .retablir-lecture[hidden] { display: none; }
 .ipa .gsep.cesure:not([data-coupe]) { cursor: default; }
 .ipa .meta { font: 12px var(--sans); color: var(--muted); font-variant-numeric: tabular-nums; }
 .ipa .meta.warn { color: var(--neg); }
@@ -219,6 +227,11 @@ button.poeme-titre { color: var(--ink); text-decoration: none; cursor: pointer; 
 /* gutter: number of other versions kept for a line */
 .cm-editor .cm-gutters { background: transparent; border: 0; }
 .cm-versions-gutter .cm-gutterElement { padding: 0 8px 0 0; }
+/* part du vers dans le score (Claudel.par_vers) */
+.cm-apport-gutter .cm-gutterElement { padding: 0 6px 0 2px; }
+.apport-bar { display: block; width: 22px; height: 5px; margin-top: .75em; border-radius: 3px; background: var(--line); overflow: hidden; cursor: default; }
+.apport-bar span { display: block; height: 100%; background: var(--accent); opacity: .75; }
+#reps .signatures { margin-top: 8px; line-height: 1.6; }
 .versions-badge { display: inline-block; min-width: 18px; height: 18px; margin-top: .45em; padding: 0 4px; border-radius: 9px; font: 600 12px/18px var(--sans); text-align: center; color: var(--panel); background: var(--accent); opacity: .8; cursor: default; }
 
 @media (max-width: 900px) {

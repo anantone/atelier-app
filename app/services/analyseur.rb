@@ -151,7 +151,7 @@ class Analyseur
   def analyser_sans_verrou(req)
     lines = req.lignes
     verses = vers_de(lines)
-    return { empty: true, verses: [], criteria: [], repetitions: [], rhymes: [] } if verses.empty?
+    return { empty: true, verses: [], criteria: [], repetitions: [], rhymes: [], rhythm: [] } if verses.empty?
 
     texts = verses.map(&:last)
     mode = resoudre_mode(req.mode, texts)
@@ -161,16 +161,19 @@ class Analyseur
     result = Claudel.score(poem, config: config)
 
     verse_data, syl_end = construire_vers(poem, verses, lines, lues)
+    ajouter_apports(verse_data, result)
     {
       mode: mode,
       requested_mode: req.mode,
       score: result.score,
       calibrated: result.calibre,
+      percentile: (result.centile if result.respond_to?(:centile)),
       total_phones: result.total_phones,
       criteria: liste_criteres(result),
       verses: verse_data,
       repetitions: repetitions_generales(result),
       rhymes: repetitions_positionnelles(result, syl_end),
+      rhythm: motifs_rythmiques(result),
       focus: apport_du_vers(req.focus, verses, poem, config, result)
     }
   end
@@ -221,7 +224,7 @@ class Analyseur
   def liste_criteres(result)
     result.criteres.map do |key, d|
       { key: key, label: ETIQUETTES_CRITERES.fetch(key, key.to_s), raw: d[:brut], density: d[:densite],
-        weight: d[:poids], z: d[:centre_reduit] }
+        weight: d[:poids], z: d[:centre_reduit], percentile: d[:centile] }
     end
   end
 
@@ -247,6 +250,19 @@ class Analyseur
   end
 
   # ---- vers -------------------------------------------------------------------
+
+  # Apport de chaque vers au score (Claudel : paires d'échos et de rimes
+  # partagées entre leurs deux vers, insistances et motifs rythmiques entre
+  # leurs occurrences) : +value+ dans l'unité du score, +criteria+ = part du
+  # score brut de chaque critère.
+  # (claudel < 0.6 n'a ni +par_vers+ ni +centile+ : l'atelier s'en passe)
+  def ajouter_apports(verse_data, result)
+    return unless result.respond_to?(:par_vers)
+
+    verse_data.zip(result.par_vers.to_a).each do |v, pv|
+      v[:apport] = pv && { value: pv[:valeur], criteria: pv[:criteres] }
+    end
+  end
 
   # @return [Array(Array<Hash>, Hash)] données des vers, et début absolu (en
   #   phones) d'une syllabe -> indice absolu de son dernier phone (plages des rimes)
@@ -333,6 +349,15 @@ class Analyseur
             distance: p[:distance], proximite: p[:proximite], facteur_mot: p[:facteur_mot],
             contribution: p[:contribution] }
         end }
+    end
+  end
+
+  # Motifs du critère rythmique : vers réguliers (type « vers ») et signature
+  # dominante reprise (« recurrence »), avec les indices de leurs vers.
+  def motifs_rythmiques(result)
+    motifs = result.criteres.dig(:patterns_rythmiques, :repetitions) || []
+    motifs.select { |m| m.total.positive? }.each_with_index.map do |m, i|
+      { id: "m#{i}", type: m.type, signature: m.signature, verses: m.vers, value: m.valeur, total: m.total }
     end
   end
 

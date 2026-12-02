@@ -19,9 +19,15 @@
         <option value="travail">Le travail complet (.json) — à rouvrir plus tard</option>
         <option value="rapport">Le rapport d'analyse (.txt)</option>
         <option value="poeme">Le poème seul (.txt)</option>
+        <% if Rails.env.local? %>
+          <%# développement : vers poems/lab/corrections (LaboController) %>
+          <option value="labo">Envoyer au labo (lab/corrections)</option>
+        <% end %>
       </select>
     </div>
-    <a class="frame" id="frame" href="#reglages" title="Cadre d'analyse — ouvrir les réglages"></a>
+    <%# résumé du cadre d'analyse ; comme « Réglages », un clic ouvre les réglages
+        et un second ramène à l'éditeur (route() pose href, title, aria-pressed) %>
+    <a class="frame" id="frame" href="#reglages"></a>
     <a class="btn" id="settings-link" href="#reglages">Réglages</a>
     <a class="btn" href="<%= a_propos_path %>">À propos</a>
   </header>
@@ -56,8 +62,10 @@
             <div class="score-sub" id="score-sub"></div>
           </div>
           <div class="baseline-btns">
-            <button id="baseline-set" type="button" title="Mémoriser le score actuel : les versions et le poème se comparent ensuite à lui">Fixer la référence</button>
-            <button id="baseline-clear" type="button" class="link" hidden>effacer</button>
+            <%# « Mémoriser ce score », puis « Remplacer par ce score » (grisé tant que
+                le score n'a pas changé) : texte et état posés par renderScore %>
+            <button id="baseline-set" type="button">Mémoriser ce score</button>
+            <button id="baseline-clear" type="button" class="link" title="Ne plus comparer au score mémorisé" hidden>oublier</button>
           </div>
         </div>
         <div id="criteria"></div>
@@ -83,6 +91,7 @@
         <div class="tabs" role="tablist">
           <button type="button" class="tab active" data-tab="sons">Sons</button>
           <button type="button" class="tab" data-tab="rimes">Positions</button>
+          <button type="button" class="tab" data-tab="rythme">Rythme</button>
         </div>
         <div id="reps"></div>
       </section>
@@ -141,7 +150,8 @@
         <section class="card">
           <h3>Calibration de référence</h3>
           <p class="muted small">Avec une calibration, chaque critère est centré-réduit sur un corpus :
-            le score se lit en écarts-types (σ), 0 = poème moyen du corpus.</p>
+            le score se lit en écarts-types (σ), 0 = poème moyen du corpus, et chaque critère en rang
+            (« 85 % » : plus dense que 85 % des poèmes du corpus).</p>
           <div class="choices" id="calibration-choices"></div>
           <div class="import-cal">
             <button id="importer-cal" type="button">Importer une calibration…</button>
