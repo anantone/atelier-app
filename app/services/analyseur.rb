@@ -266,7 +266,7 @@ class Analyseur
       end
       phrase = analysis.accents
       beats = analysis.temps.to_a
-      group_ends = analysis.groupes.filter_map { |g| g.tokens.reverse.find(&:fin)&.fin }
+      group_ends = analysis.groupes.filter_map(&:fin) # Groupe#fin : coupe dans un mot avant son e final comprise
       graphies = analysis.graphies
       n = analysis.syllabes.size
       syllables = analysis.syllabes.each_with_index.map do |syl, i|
