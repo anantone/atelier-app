@@ -56,5 +56,5 @@ group :test do
 end
 
 # Analyse phonétique des vers (espeak-ng par FFI), puis score de densité.
-gem "scansion", "~> 4.1"
+gem "scansion", "~> 4.2"
 gem "claudel", "~> 0.5"
