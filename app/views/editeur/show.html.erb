@@ -29,8 +29,17 @@
   <!-- ===================== éditeur ===================== -->
   <main id="editor-view">
     <section class="editor-pane">
-      <%# Retour au poème remplacé : en haut, toujours visible au-dessus du texte. %>
-      <div class="retour"><button type="button" id="revenir" class="link" hidden></button></div>
+      <%# En haut, toujours visible au-dessus du texte : retour au poème mis de côté,
+          et l'aide sur ce qui se fait dans l'éditeur (« ? »). %>
+      <div class="retour">
+        <button type="button" id="revenir" class="link" hidden></button>
+        <button type="button" id="aide-lecture" class="aide" aria-expanded="false" aria-controls="aide-lecture-texte"
+                aria-label="Aide : corriger la lecture" title="Lecture : le crayon au bout de la ligne phonétique (ou Alt+L) pour la corriger ; un clic sur une syllabe l’accentue, entre deux syllabes coupe le groupe.">?</button>
+        <div id="aide-lecture-texte" class="aide-bulle small" role="note" hidden>
+          Lecture : <svg class="icone-texte" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="crayon"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg> au bout de la ligne phonétique (ou Alt+L) pour la corriger ; un clic sur une syllabe
+          l'accentue, entre deux syllabes coupe le groupe.
+        </div>
+      </div>
       <div id="editor"></div>
       <p class="status" id="status"></p>
     </section>
@@ -59,18 +68,12 @@
           <div class="eyebrow" id="line-title">Vers courant</div>
           <div id="line-info" class="muted small">Placez le curseur sur un vers.</div>
         </div>
-        <form id="lecture-form" class="try lecture" autocomplete="off" hidden>
-          <input id="lecture-input" type="text" spellcheck="false"
-                 title="Syllabes séparées par « - », ˈ devant une syllabe accentuée, | en fin de groupe ; Entrée pour appliquer">
-          <button type="submit" title="Imposer cette lecture : accents et scores sont recalculés">Corriger</button>
-        </form>
-        <div id="lecture-hint" class="wb-hint small muted" hidden></div>
         <form id="try-form" class="try" autocomplete="off">
           <input id="try-input" type="text" placeholder="Essayer une autre version de ce vers…" spellcheck="false">
           <button type="submit" title="Ajouter cette version sans toucher au poème">Ajouter</button>
         </form>
         <div class="wb-hint small muted">
-          <button id="keep-variant" type="button" class="link" title="Alt+Entrée">garder le vers tel quel</button> (Alt+Entrée) ·
+          <button id="keep-variant" type="button" class="link" title="Mettre de côté le vers tel qu’il est écrit, sans toucher au poème (Alt+Entrée)">garder cette version</button> (Alt+Entrée) ·
           Alt+↑/↓ fait défiler les versions dans le poème
         </div>
         <div id="variants"></div>
@@ -85,6 +88,21 @@
       </section>
     </aside>
   </main>
+
+  <%# avertissement avant de remplacer ou de quitter un poème (editeur.js : demander) %>
+  <dialog id="avertissement" aria-labelledby="avert-titre">
+    <form method="dialog">
+      <h3 id="avert-titre">Avant de continuer</h3>
+      <div id="avert-texte"></div>
+      <p id="avert-aide" class="muted small">Le poème est gardé dans ce navigateur seulement ; l'exporter en fait un fichier
+        qu'Ouvrir sait reprendre.</p>
+      <div class="avert-boutons">
+        <button value="exporter" id="avert-exporter" class="principal">Exporter puis continuer</button>
+        <button value="continuer" id="avert-continuer">Continuer sans exporter</button>
+        <button value="annuler" id="avert-annuler">Annuler</button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- ===================== réglages ===================== -->
   <section id="settings-view" hidden>

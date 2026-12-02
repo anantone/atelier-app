@@ -56,5 +56,9 @@ group :test do
 end
 
 # Analyse phonétique des vers (espeak-ng par FFI), puis score de densité.
-gem "scansion", "~> 4.2"
-gem "claudel", "~> 0.5"
+# Versions publiées : celles de l'image Docker et de la CI. En développement,
+# Gemfile.local les remplace par les copies de travail (../gems).
+unless @gems_locaux
+  gem "scansion", "~> 4.2"
+  gem "claudel", "~> 0.5"
+end

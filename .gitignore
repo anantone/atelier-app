@@ -40,3 +40,5 @@
 /node_modules
 
 /docs/
+Gemfile.local
+Gemfile.local.lock

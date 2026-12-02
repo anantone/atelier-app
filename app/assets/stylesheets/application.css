@@ -64,20 +64,23 @@ main[hidden] { display: none; }
 .status { position: sticky; bottom: 0; padding: 4px 16px; background: var(--bg); margin: 0; color: var(--muted); font-size: 12px; }
 .status.error { color: var(--neg); }
 /* au-dessus du poème, collé en haut quand on fait défiler */
-.retour { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 0 16px; font-size: 13px; }
-.retour:has(#revenir:not([hidden])) { padding: 6px 16px; border-bottom: 1px solid var(--line); }
+.retour { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; background: var(--bg); padding: 6px 12px 6px 16px; font-size: 13px; }
+.retour:has(#revenir:not([hidden])) { border-bottom: 1px solid var(--line); }
+.retour #aide-lecture { margin-left: auto; }
+.aide-bulle { position: absolute; top: calc(100% - 2px); right: 12px; max-width: 320px; padding: 8px 10px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 18px rgb(0 0 0 / .12); }
 
 .sidebar { border-left: 1px solid var(--line); overflow: auto; background: var(--bg); }
 .panel { padding: 14px 16px; border-bottom: 1px solid var(--line); }
-.eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.eyebrow { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 .muted { color: var(--muted); }
-.small { font-size: 12px; }
+.small { font-size: 13px; }
+.icone-texte { width: 1.2em; height: 1.2em; vertical-align: -.25em; }
 
 .score-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
 .score { font: 600 32px/1.1 var(--serif); font-variant-numeric: tabular-nums; }
-.score-sub { color: var(--muted); font-size: 12px; }
-.baseline-btns { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; font-size: 12px; }
-.delta { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.score-sub { color: var(--muted); font-size: 13px; }
+.baseline-btns { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; font-size: 13px; }
+.delta { font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .delta.pos { color: var(--pos); } .delta.neg { color: var(--neg); }
 
 .crit { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 4px 0; font-size: 13px; }
@@ -86,11 +89,14 @@ main[hidden] { display: none; }
 .crit-bar .fill { position: absolute; top: 0; bottom: 0; background: var(--accent); border-radius: 3px; }
 .crit-bar .zero { position: absolute; top: -2px; bottom: -2px; left: 50%; width: 1px; background: var(--muted); }
 .crit-bar .base { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ink); opacity: .55; }
-.crit .wt { color: var(--muted); font-size: 11px; }
+.crit .wt { color: var(--muted); font-size: 13px; }
 
 /* ---- versions workbench ---- */
 .workbench { background: var(--panel); }
 .wb-head { margin-bottom: 8px; }
+/* aide au survol (title) ; un clic l'affiche sous le titre */
+button.aide { width: 18px; height: 18px; padding: 0; border-radius: 50%; font: 600 12px/16px var(--sans); color: var(--muted); background: none; border: 1px solid var(--line); }
+button.aide:hover, button.aide[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }
 #line-title { color: var(--accent); }
 #line-info .stats { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 2px; }
 #line-info .stats b { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 500; }
@@ -101,7 +107,7 @@ main[hidden] { display: none; }
 .wb-hint { margin: 4px 0 8px; }
 .wb-empty { padding: 8px 0 2px; }
 .vtable-head, .variant .v-row { display: grid; grid-template-columns: 1fr 76px 76px; gap: 6px; align-items: center; }
-.vtable-head { font-size: 11px; color: var(--muted); padding: 0 8px 2px; text-align: right; }
+.vtable-head { font-size: 13px; color: var(--muted); padding: 0 8px 2px; text-align: right; }
 .vtable-head span:first-child { text-align: left; }
 .variant { border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; margin-top: 6px; background: var(--bg); cursor: pointer; }
 .variant:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
@@ -109,17 +115,17 @@ main[hidden] { display: none; }
 .variant.best .v-text::after { content: " ★"; color: #d39e00; font-size: 13px; }
 .v-text { font-family: var(--serif); font-size: 16px; line-height: 1.3; }
 .v-score { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
-.v-score small { display: block; font-weight: 400; font-size: 11px; }
+.v-score small { display: block; font-weight: 400; font-size: 13px; }
 .v-cell { text-align: right; }
 .v-cell .delta { font-size: 13px; font-weight: 600; }
 .v-bar { position: relative; height: 5px; margin: 6px 0 4px; background: var(--line); border-radius: 3px; }
 .v-bar .mid { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--muted); }
 .v-bar .fill { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
 .v-bar .fill.pos { background: var(--pos); } .v-bar .fill.neg { background: var(--neg); }
-.v-meta { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: center; font-size: 12px; color: var(--muted); }
+.v-meta { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: center; font-size: 13px; color: var(--muted); }
 .v-meta .crit-d { white-space: nowrap; }
 .v-actions { margin-left: auto; display: flex; gap: 4px; }
-.v-actions button { padding: 0 7px; font-size: 12px; }
+.v-actions button { padding: 0 7px; font-size: 13px; }
 .v-actions .tag { color: var(--accent); }
 
 .tabs { display: flex; gap: 4px; margin-bottom: 8px; }
@@ -130,9 +136,9 @@ main[hidden] { display: none; }
 .rep summary::-webkit-details-marker { display: none; }
 .swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line); }
 .rep .form { font-family: var(--ipa); font-size: 15px; }
-.rep .tag { color: var(--muted); font-size: 12px; }
-.rep .tot { font-variant-numeric: tabular-nums; font-size: 12px; }
-.rep .pairs { font-size: 12px; color: var(--muted); padding: 4px 0 4px 22px; }
+.rep .tag { color: var(--muted); font-size: 13px; }
+.rep .tot { font-variant-numeric: tabular-nums; font-size: 13px; }
+.rep .pairs { font-size: 13px; color: var(--muted); padding: 4px 0 4px 22px; }
 .rep .pairs div { padding: 1px 0; }
 
 /* ---- settings ---- */
@@ -140,7 +146,6 @@ main[hidden] { display: none; }
 body.corpus #corpus-link { border-color: var(--accent); color: var(--accent); }
 .poeme-titre { font: 600 15px var(--serif); max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 button.poeme-titre { color: var(--ink); text-decoration: none; cursor: pointer; }
-.lecture input { font-family: var(--mono, monospace); }
 .corpus-liste { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
 .corpus-liste label, .corpus-liste .ligne { display: flex; gap: 8px; align-items: baseline; }
 .corpus-liste .ligne span { flex: 1; }
@@ -159,7 +164,7 @@ button.poeme-titre { color: var(--ink); text-decoration: none; cursor: pointer; 
 .choice:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .choice input { margin-top: 3px; }
 .choice > span { display: flex; flex-direction: column; gap: 1px; flex: 1; }
-.cal-stats { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; margin-top: 3px; }
+.cal-stats { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; margin-top: 3px; }
 .weight { display: grid; grid-template-columns: 1fr 120px 34px; gap: 8px; align-items: center; padding: 4px 0; }
 .weight output { text-align: right; font-variant-numeric: tabular-nums; }
 .layers { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
@@ -178,9 +183,9 @@ button.poeme-titre { color: var(--ink); text-decoration: none; cursor: pointer; 
 .cm-selectionBackground, .cm-focused .cm-selectionBackground { background: color-mix(in srgb, var(--accent) 22%, transparent) !important; }
 
 .w, .l { border-radius: 3px; text-decoration-thickness: 2px; text-underline-offset: 5px; transition: background-color .12s; }
-.w.gend::after, .w.gces::after { content: "|"; color: var(--muted); opacity: .5; font: 15px var(--sans); padding: 0 1px 0 3px; pointer-events: none; }
-.w.gces::after { content: "‖"; opacity: .9; }
-.w.gces.traversee::after { opacity: .3; }
+.gend::after, .gces::after { content: "|"; color: var(--muted); opacity: .5; font: 15px var(--sans); padding: 0 1px 0 3px; pointer-events: none; }
+.gces::after { content: "‖"; opacity: .9; }
+.gces.traversee::after { opacity: .3; }
 .cm-line.has-ipa { padding-bottom: 30px; }
 .ipa-layer { pointer-events: none; }
 
@@ -198,14 +203,23 @@ button.poeme-titre { color: var(--ink); text-decoration: none; cursor: pointer; 
 .ipa .sep { opacity: .45; padding: 0 1px; }
 .ipa .gsep { padding: 0 4px; opacity: .7; }
 .ipa .gsep.cesure.traversee { opacity: .3; }
+/* ✎ : corriger la lecture sur la ligne phonétique même */
+.ipa .editer-lecture, .ipa .retablir-lecture { flex: none; display: inline-flex; align-items: center; align-self: center; pointer-events: auto; cursor: pointer; border: 0; background: none; padding: 2px; margin-left: -8px; color: var(--muted); }
+.ipa .editer-lecture svg, .ipa .retablir-lecture svg { width: 16px; height: 16px; }
+.ipa .editer-lecture:hover, .ipa .retablir-lecture:hover { color: var(--accent); }
+.ipa .editer-lecture.impose { color: var(--accent); }
+.ipa.edition { align-items: center; gap: 6px; }
+.ipa .lecture-en-ligne { flex: 1; min-width: 0; height: 24px; box-sizing: border-box; pointer-events: auto; padding: 0 6px; font: 15px var(--ipa); color: var(--ink); background: var(--bg); border: 1px solid var(--accent); border-radius: 4px; }
+.ipa .lecture-en-ligne:focus { outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+.ipa.edition .retablir-lecture { margin-left: 0; }
 .ipa .gsep.cesure:not([data-coupe]) { cursor: default; }
-.ipa .meta { font: 11px var(--sans); color: var(--muted); font-variant-numeric: tabular-nums; }
+.ipa .meta { font: 12px var(--sans); color: var(--muted); font-variant-numeric: tabular-nums; }
 .ipa .meta.warn { color: var(--neg); }
 
 /* gutter: number of other versions kept for a line */
 .cm-editor .cm-gutters { background: transparent; border: 0; }
 .cm-versions-gutter .cm-gutterElement { padding: 0 8px 0 0; }
-.versions-badge { display: inline-block; min-width: 18px; height: 18px; margin-top: .45em; padding: 0 4px; border-radius: 9px; font: 600 11px/18px var(--sans); text-align: center; color: var(--panel); background: var(--accent); opacity: .8; cursor: default; }
+.versions-badge { display: inline-block; min-width: 18px; height: 18px; margin-top: .45em; padding: 0 4px; border-radius: 9px; font: 600 12px/18px var(--sans); text-align: center; color: var(--panel); background: var(--accent); opacity: .8; cursor: default; }
 
 @media (max-width: 900px) {
   main { grid-template-columns: 1fr; }
@@ -237,3 +251,11 @@ button.poeme-titre { color: var(--ink); text-decoration: none; cursor: pointer; 
 .page-texte a { color: var(--accent); }
 .page-texte mark { background: color-mix(in srgb, var(--neg) 25%, transparent); color: inherit; padding: 0 3px; }
 main.page-texte { display: block; flex: 1; min-height: 0; width: 100%; box-sizing: border-box; }
+
+/* avertissement avant de remplacer ou de quitter un poème */
+#avertissement { max-width: 440px; border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; background: var(--panel); color: var(--ink); box-shadow: 0 10px 30px rgb(0 0 0 / .18); }
+#avertissement::backdrop { background: rgb(0 0 0 / .25); }
+#avertissement h3 { margin: 0 0 8px; font-size: 16px; }
+#avertissement #avert-texte p { margin: 0 0 8px; }
+.avert-boutons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+.avert-boutons .principal { background: var(--accent); border-color: var(--accent); color: #fff; }

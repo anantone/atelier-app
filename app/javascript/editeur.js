@@ -46,10 +46,23 @@ let variantScores = null // { line, results }
 // poème en cours : titre, lectures corrigées à la main
 // { texte du vers => « syl-syl-… » }
 let poeme = store.get('poeme', { titre: '' })
+// Le poème à l'écran est-il un exemple du menu (son id), et a-t-il changé
+// depuis son dernier export (pour un exemple : depuis qu'il a été ouvert) ?
+// Absent (navigateur d'avant ce suivi) : déduit quand les exemples arrivent.
+let chargement = false // vrai pendant le remplacement du texte (pas une frappe)
+const etatDeduit = store.get('etatPoeme', null) == null
+let etatPoeme = store.get('etatPoeme', null) || { exemple: null, modifie: !!store.get('doc', '').trim() }
+function definirEtat (e) { etatPoeme = e; store.set('etatPoeme', e) }
+function marquerModifie () {
+  if (chargement || etatPoeme.modifie) return
+  definirEtat({ ...etatPoeme, modifie: true })
+}
 let transcriptions = store.get('transcriptions', {})
 const colorMaps = { sons: new Map(), rimes: new Map() } // stable form -> palette index
 
 const POSITION_LABELS = { fin_de_vers: 'fin de vers', cesure: 'césure', groupe: 'fin de groupe' }
+// ponctuation collée à un mot (espaces fines ou insécables comprises) : « mort, », « vie ! »
+const PONCTUATION_APRES_MOT = /^([\s\u00a0\u202f]*)[.,;:!?…)\]}»”"]+/
 const CRIT_LABELS = { rimes: 'Rimes et rimes internes', echos: 'Échos de syllabes', insistances: 'Assonances et allitérations', patterns_rythmiques: 'Patterns rythmiques' }
 const CRIT_SHORT = { rimes: 'rimes', echos: 'échos', insistances: 'insistances', patterns_rythmiques: 'rythme' }
 // Poids par défaut, choisis par claudel selon le régime du poème : en vers
@@ -177,6 +190,86 @@ const tint = (color, pct) => `color-mix(in srgb, ${color} ${pct}%, transparent)`
 const IPA_ROW = 30 // px reserved under each verse line
 let generation = 0 // bumped on each analysis refresh (marker identity)
 
+// Lecture corrigée sur la ligne phonétique même (✎ ou Alt+L) : le vers en
+// cours d'édition (son texte, clé de transcriptions) et l'état du champ sont
+// gardés ici, hors du calque, qui est redessiné à chaque analyse.
+let edition = null // { texte, valeur, debut, fin }
+
+const texteDuVers = v => v && v.line < view.state.doc.lines ? view.state.doc.line(v.line + 1).text.trim() : ''
+
+function redessinerIpa () {
+  generation++
+  view.dispatch({ effects: refreshDecos.of(null) })
+}
+
+function ouvrirLecture (vi) {
+  const v = analysis && analysis.verses[vi]
+  const texte = texteDuVers(v)
+  if (!texte || !settings.layers.ipa) return false
+  const valeur = v.reading || v.syllables.map(s => s.text).join('-')
+  edition = { texte, valeur, debut: valeur.length, fin: valeur.length }
+  redessinerIpa()
+  // le champ n'apparaît qu'au prochain dessin du calque : d'ici là, rien de
+  // ce qui est tapé ne doit aller dans le poème
+  view.contentDOM.blur()
+  return true
+}
+
+// Alt+L : la lecture du vers où est le curseur
+function lectureDuVersCourant () {
+  const lineNo = cursorLine()
+  const vi = analysis ? analysis.verses.findIndex(x => x.line === lineNo) : -1
+  return vi >= 0 && ouvrirLecture(vi)
+}
+
+// appliquer : impose edition.valeur (vide = revenir à la lecture calculée)
+function fermerLecture (appliquer, { rendreLeFocus = true } = {}) {
+  if (!edition) return
+  const { texte, valeur } = edition
+  edition = null
+  redessinerIpa()
+  if (appliquer) imposerLecture(texte, valeur)
+  if (rendreLeFocus) view.focus()
+}
+
+// Icônes en SVG : les caractères ✎ et ↺ sont trop fins dans la plupart des
+// polices pour se reconnaître en petit
+const ICONE = {
+  crayon: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+  retour: '<path d="M4 4v6h6"/><path d="M5.5 15a7 7 0 1 0 1.6-7.3L4 10"/>'
+}
+function icone (nom) {
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONE[nom]}</svg>`
+}
+
+function champLecture (texte) {
+  const input = document.createElement('input')
+  input.type = 'text'; input.className = 'lecture-en-ligne'; input.spellcheck = false
+  input.value = edition.valeur
+  input.setAttribute('aria-label', 'Lecture du vers')
+  input.title = 'Syllabes séparées par « - », ˈ devant une syllabe accentuée, | en fin de groupe — Entrée pour appliquer, Échap pour annuler'
+  const suivre = () => { if (edition) Object.assign(edition, { valeur: input.value, debut: input.selectionStart, fin: input.selectionEnd }) }
+  input.addEventListener('input', suivre)
+  input.addEventListener('keyup', suivre)
+  input.addEventListener('click', suivre)
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); fermerLecture(true) }
+    if (e.key === 'Escape') { e.preventDefault(); fermerLecture(false) }
+  })
+  // quitter le champ annule ; un champ retiré par un nouveau dessin du calque
+  // (analyse, mise en page) n'est pas un abandon : son remplaçant reprend
+  input.addEventListener('blur', () => setTimeout(() => {
+    if (edition && edition.texte === texte && input.isConnected && document.activeElement !== input) fermerLecture(false, { rendreLeFocus: false })
+  }, 0))
+  // le calque insère le champ juste après ce dessin, dans la même tâche
+  queueMicrotask(() => {
+    if (!input.isConnected || !edition) return
+    input.focus()
+    input.setSelectionRange(edition.debut, edition.fin)
+  })
+  return input
+}
+
 class IpaMarker {
   constructor (vi, left, top, width) { this.vi = vi; this.left = left; this.top = top; this.width = width; this.gen = generation }
   eq (o) { return o.gen === this.gen && o.vi === this.vi && o.left === this.left && o.top === this.top && o.width === this.width }
@@ -214,6 +307,21 @@ function colorKeys () { return [...colorMaps.sons.entries(), ...colorMaps.rimes.
 function renderIpa (vi) {
   const v = analysis.verses[vi]
   const root = document.createElement('div'); root.className = 'ipa'
+  const texte = texteDuVers(v)
+  const corrigee = !!transcriptions[texte]
+  if (edition && edition.texte === texte) {
+    root.classList.add('edition')
+    root.append(champLecture(texte))
+    if (corrigee) {
+      const retablir = document.createElement('button')
+      retablir.type = 'button'; retablir.className = 'retablir-lecture'; retablir.innerHTML = icone('retour')
+      retablir.title = 'Revenir à la lecture calculée'; retablir.setAttribute('aria-label', retablir.title)
+      retablir.addEventListener('mousedown', e => e.preventDefault()) // garder le focus du champ
+      retablir.addEventListener('click', () => { edition.valeur = ''; fermerLecture(true) })
+      root.append(retablir)
+    }
+    return root
+  }
   const syls = document.createElement('span'); syls.className = 'syls'
   const classique = analysis.mode === 'classique'
   v.syllables.forEach((s, si) => {
@@ -275,8 +383,12 @@ function renderIpa (vi) {
   const meta = document.createElement('span'); meta.className = 'meta'
   meta.textContent = `${v.count} syll. · ${v.signature.join('+') || '—'} · rég. ${v.regularity}`
   if (v.avertissements.length) { meta.classList.add('warn'); meta.title = v.avertissements.join('\n'); meta.textContent += ' ⚠' }
-  if (v.impose) { meta.textContent += ' ✎'; meta.title = (meta.title ? meta.title + '\n' : '') + 'lecture corrigée à la main' }
-  root.append(syls, meta)
+  const editer = document.createElement('button')
+  editer.type = 'button'; editer.className = 'editer-lecture' + (v.impose ? ' impose' : ''); editer.innerHTML = icone('crayon')
+  editer.dataset.lecture = vi
+  editer.title = (v.impose ? 'Lecture corrigée à la main — la modifier' : 'Corriger la lecture') + ' (Alt+L)'
+  editer.setAttribute('aria-label', editer.title)
+  root.append(syls, meta, editer)
   return root
 }
 
@@ -364,7 +476,11 @@ function buildDecorations (state) {
         // group boundary drawn by CSS (::after), so no widget sits in the text
         const s = v.syllables[w.fin]
         const cesure = classique && v.cesure === w.fin
-        if (cesure) classes.push('gces', ...(s && s.group_end ? [] : ['traversee'])); else if (s && s.group_end) classes.push('gend')
+        const marque = cesure ? ['gces', ...(s && s.group_end ? [] : ['traversee'])] : (s && s.group_end ? ['gend'] : [])
+        // la ponctuation qui suit le mot reste avant la marque : « mort, | » et non « mort |, »
+        const ponct = marque.length && PONCTUATION_APRES_MOT.exec(line.text.slice(w.to))
+        if (ponct) items.push([to + ponct[1].length, to + ponct[0].length, Decoration.mark({ class: ['ponct', ...marque].join(' ') })])
+        else classes.push(...marque)
       }
       attrs.class = classes.join(' ')
       if (classes.length > 1 || style.length) items.push([from, to, Decoration.mark({ attributes: attrs })])
@@ -589,22 +705,6 @@ function criteriaRows (comparable) {
   }).join('')
 }
 
-// Lecture du vers courant, modifiable : les syllabes corrigées sont imposées
-// au vers (accents, groupes et scores recalculés) et gardées avec le poème.
-function renderLecture (v, lineNo) {
-  const form = $('#lecture-form'); const hint = $('#lecture-hint')
-  const texte = lineNo < view.state.doc.lines ? view.state.doc.line(lineNo + 1).text.trim() : ''
-  form.hidden = hint.hidden = !v
-  if (!v) return
-  const input = $('#lecture-input')
-  if (document.activeElement !== input) input.value = v.reading || v.syllables.map(s => s.text).join('-')
-  input.dataset.vers = texte
-  hint.innerHTML = transcriptions[texte]
-    ? 'Lecture corrigée à la main · <button type="button" class="link" id="lecture-retablir">revenir à la lecture calculée</button>'
-    : 'Lecture calculée — corrigez les syllabes (séparées par « - »), les accents (ˈ) et les fins de groupe (|), ' +
-      'ou cliquez sur la ligne phonétique : une syllabe pour l\'accentuer, l\'espace entre deux pour couper le groupe.'
-}
-
 // Lecture marquée d'un vers (comme Analyse#notation_temps de scansion), avec
 // l'accent de la syllabe +accent+ et la fin de groupe après la syllabe +coupe+
 // basculés : c'est ce qu'envoie un clic sur la ligne phonétique.
@@ -628,6 +728,7 @@ function imposerLecture (texte, lecture) {
   lecture = lecture && lecture.normalize('NFC')
   if (!texte) return
   if (lecture && lecture.trim()) transcriptions[texte] = lecture.trim(); else delete transcriptions[texte]
+  marquerModifie()
   store.set('transcriptions', transcriptions)
   scheduleAnalysis(0)
 }
@@ -637,7 +738,6 @@ function renderLine () {
   const lineNo = cursorLine()
   const v = analysis && analysis.verses.find(x => x.line === lineNo)
   const cal = analysis && analysis.calibrated
-  renderLecture(v, lineNo)
   if (!v) {
     title.textContent = 'Vers courant'
     info.innerHTML = 'Placez le curseur sur un vers.'
@@ -764,7 +864,7 @@ function updateHot () {
 // variants
 // ---------------------------------------------------------------------------
 
-function saveVariants () { store.set('variants', Object.fromEntries(variants)) }
+function saveVariants () { store.set('variants', Object.fromEntries(variants)); marquerModifie() }
 
 function keepVariant () {
   const lineNo = cursorLine()
@@ -861,12 +961,14 @@ const view = new EditorView({
       EditorView.lineWrapping,
       EditorView.theme({ '.cm-scroller': { fontFamily: 'var(--serif)', lineHeight: '1.55' } }),
       placeholder('Écrivez votre poème ici — un vers par ligne :)'),
-      keymap.of([{ key: 'Alt-Enter', run: keepVariant }, { key: 'Alt-ArrowUp', run: () => cycleVariant(-1) }, { key: 'Alt-ArrowDown', run: () => cycleVariant(1) }, ...defaultKeymap, ...historyKeymap]),
+      keymap.of([{ key: 'Alt-l', run: lectureDuVersCourant }, { key: 'Alt-Enter', run: keepVariant }, { key: 'Alt-ArrowUp', run: () => cycleVariant(-1) }, { key: 'Alt-ArrowDown', run: () => cycleVariant(1) }, ...defaultKeymap, ...historyKeymap]),
       decoField,
       ipaLayer,
       versionsGutter,
       EditorView.updateListener.of(update => {
         if (update.docChanged) {
+          if (edition) { edition = null; generation++ } // le vers a pu changer : sa lecture ne vaut plus
+          marquerModifie()
           normaliserNFC(update.state) // corrige au tour suivant ; l'analyse est retardée
           remapVariants(update)
           store.set('doc', update.state.doc.toString())
@@ -1141,6 +1243,7 @@ function initControls () {
     const nom = nomDeFichier(poeme.titre)
     if (quoi === 'poeme') telecharger(view.state.doc.toString(), nom + '.txt', 'text/plain')
     if (quoi === 'travail') telecharger(exporterTravail(etatDuTravail()), nom + '.atelier.json', 'application/json')
+    if (quoi === 'poeme' || quoi === 'travail') definirEtat({ ...etatPoeme, modifie: false })
     if (quoi === 'rapport') {
       if (!analysis) { setStatus('Rien à exporter : le poème est vide ou pas encore analysé.', true); return }
       telecharger(rapportTexte(analysis, {
@@ -1160,13 +1263,20 @@ function initControls () {
     const sel = $('#exemples')
     for (const ex of exemples) sel.append(new Option(ex.auteur ? `${ex.titre} — ${ex.auteur}` : ex.titre, String(ex.id)))
     sel.hidden = !exemples.length
+    reconnaitreExemples()
   }).catch(() => { $('#exemples').hidden = true })
   $('#exemples').addEventListener('change', e => {
     const ex = exemples.find(x => String(x.id) === e.target.value)
     e.target.value = ''
     if (!ex) return
-    garderPrecedent()
+    ouvrirExemple(ex)
+  })
+  async function ouvrirExemple (ex) {
+    if (!await avantDeQuitter('exemple')) return
+    if (etatPoeme.exemple == null) mettreDeCote()
     chargerTexte(ex.texte, {}, { titre: ex.auteur ? `${ex.titre} — ${ex.auteur}` : ex.titre })
+    definirEtat({ exemple: ex.id, modifie: false })
+    afficherRevenir()
     // chaque exemple se lit dans son régime et se compare au corpus qui lui
     // correspond (config/exemples.yml)
     settings.mode = ex.mode || 'auto' // sans régime précisé : détection, comme les calibrations
@@ -1174,12 +1284,14 @@ function initControls () {
     frameChanged()
     if (!$('#settings-view').hidden) renderSettings()
     view.focus()
-  })
+  }
 
   // ---- poème en cours (gardé dans ce navigateur seulement) ----
-  $('#nouveau').addEventListener('click', () => {
-    garderPrecedent()
+  $('#nouveau').addEventListener('click', async () => {
+    if (!await avantDeQuitter('remplacer')) return
+    oublierMisDeCote()
     chargerTexte('', {}, { titre: '' })
+    definirEtat({ exemple: null, modifie: false })
     // un poème qu'on écrit se compare d'abord à la poésie d'aujourd'hui
     // (régime détecté, calibration contemporaine), quel que soit le cadre
     // laissé par un exemple ; le registre reste celui choisi
@@ -1198,13 +1310,17 @@ function initControls () {
     if (/\.json$/i.test(f.name) || contenu.trimStart().startsWith('{')) {
       let travail
       try { travail = lireTravail(contenu) } catch (err) { setStatus('Fichier refusé : ' + err.message, true); return }
-      garderPrecedent()
+      if (!await avantDeQuitter('remplacer')) return
+      oublierMisDeCote()
       chargerTravail(travail)
+      definirEtat({ exemple: null, modifie: false })
       return
     }
-    garderPrecedent()
+    if (!await avantDeQuitter('remplacer')) return
+    oublierMisDeCote()
     const texte = contenu.replace(/\r\n?/g, '\n').normalize('NFC')
     chargerTexte(texte, {}, { titre: f.name.replace(/\.[^.]*$/, '') })
+    definirEtat({ exemple: null, modifie: false })
   })
   $('#revenir').addEventListener('click', revenir)
   afficherRevenir()
@@ -1213,18 +1329,29 @@ function initControls () {
     if (titre == null) return
     poeme = { titre: titre.trim().slice(0, 200) }
     store.set('poeme', poeme)
+    marquerModifie()
     renderPoemeTitre()
   })
 
   // ---- lecture corrigée ----
-  $('#lecture-form').addEventListener('submit', e => {
-    e.preventDefault()
-    const input = $('#lecture-input')
-    imposerLecture(input.dataset.vers, input.value)
-    input.blur()
+  // « ? » en haut de l'éditeur : l'aide est dans le title (survol) ; un clic
+  // l'ouvre aussi en bulle (écran tactile, clavier) ; un clic ailleurs ou
+  // Échap la referme
+  const aide = (ouverte) => {
+    $('#aide-lecture-texte').hidden = !ouverte
+    $('#aide-lecture').setAttribute('aria-expanded', String(ouverte))
+  }
+  $('#aide-lecture').addEventListener('click', () => aide($('#aide-lecture-texte').hidden))
+  document.addEventListener('click', e => {
+    if (!e.target.closest('#aide-lecture, #aide-lecture-texte')) aide(false)
   })
-  $('#lecture-input').addEventListener('keydown', e => {
-    if (e.key === 'Escape') { e.target.blur(); renderLine(); view.focus() }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#aide-lecture-texte').hidden) aide(false) })
+  // ✎ au bout de la ligne phonétique : corriger la lecture sur place
+  document.addEventListener('click', e => {
+    const el = e.target.closest('.ipa [data-lecture]')
+    if (!el) return
+    e.preventDefault()
+    ouvrirLecture(Number(el.dataset.lecture))
   })
   // clic sur la ligne phonétique : une syllabe bascule son accent, un
   // séparateur la fin de groupe (la lecture du vers devient corrigée)
@@ -1235,9 +1362,6 @@ function initControls () {
     const vi = Number(el.dataset.vi)
     if (el.dataset.coupe != null) basculerSurLaLigne(vi, { coupe: Number(el.dataset.coupe) })
     else basculerSurLaLigne(vi, { accent: Number(el.dataset.si) })
-  })
-  $('#lecture-hint').addEventListener('click', e => {
-    if (e.target.id === 'lecture-retablir') imposerLecture($('#lecture-input').dataset.vers, '')
   })
 }
 
@@ -1299,7 +1423,6 @@ function chargerTravail (t) {
   setStatus(`« ${t.titre || 'Sans titre'} » repris.`)
 }
 
-let chargement = false // vrai pendant le remplacement du texte (pas une frappe)
 
 function renderPoemeTitre () {
   const el = $('#poeme-titre')
@@ -1310,10 +1433,11 @@ function renderPoemeTitre () {
 const nomDeFichier = (titre) => (titre || 'poeme').normalize('NFKD').replace(/\p{Mn}/gu, '')
   .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'poeme'
 
-// Pas de confirmation avant de remplacer le poème (Nouveau, Ouvrir,
-// Exemples) : le poème remplacé est gardé, avec ses lectures, ses versions
-// et son cadre, et « revenir à … » dans la barre d'état le rétablit. Revenir
-// échange les deux poèmes : rien ne se perd, on peut aller et venir.
+// Un seul poème à soi, plus les exemples du menu. Ouvrir un exemple met son
+// poème de côté (« ↩ revenir à … » le rétablit) ; Nouveau et Ouvrir le
+// remplacent, après avertissement s'il a des modifications non exportées.
+// Quitter un exemple modifié avertit aussi (ses modifications se perdent).
+// Fermer l'onglet ne perd rien : tout reste dans le localStorage.
 
 function instantane () {
   return {
@@ -1325,30 +1449,102 @@ function instantane () {
   }
 }
 
-// Garde le poème en cours avant qu'il soit remplacé, sauf s'il est vide ou
-// si c'est un exemple intact (le menu le redonne) : ainsi, parcourir les
-// exemples les uns après les autres ne fait pas perdre son propre poème.
-function garderPrecedent () {
+const misDeCote = () => {
+  const p = store.get('precedent', null)
+  return p && typeof p.texte === 'string' && p.texte.trim() ? p : null
+}
+
+// Son propre poème, mis de côté pendant qu'on lit des exemples
+function mettreDeCote () {
   const avant = instantane()
-  if (!avant.texte.trim()) return
-  const exempleIntact = exemples.some(ex => ex.texte.trim() === avant.texte.trim()) &&
-    !Object.keys(avant.lectures).length && !Object.values(avant.versions).some(l => l.length)
-  if (exempleIntact) return
-  store.set('precedent', avant)
+  store.set('precedent', avant.texte.trim() ? { ...avant, modifie: etatPoeme.modifie } : null)
+}
+
+function oublierMisDeCote () {
+  store.set('precedent', null)
+  afficherRevenir()
+}
+
+// Navigateur d'avant ce suivi : le poème à l'écran ou mis de côté peut être un
+// exemple intact, reconnu à son texte (sans lectures ni versions) ; un exemple
+// mis de côté se retrouve dans le menu, il est oublié.
+function reconnaitreExemples () {
+  const intact = (texte, lectures, versions) => exemples.find(ex => ex.texte.trim() === texte.trim()) &&
+    !Object.keys(lectures || {}).length && !Object.values(versions || {}).some(l => l.length)
+  if (etatDeduit && etatPoeme.exemple == null) {
+    const t = view.state.doc.toString()
+    if (t.trim() && intact(t, transcriptions, Object.fromEntries(variants))) {
+      definirEtat({ exemple: exemples.find(ex => ex.texte.trim() === t.trim()).id, modifie: false })
+    }
+  }
+  const p = misDeCote()
+  if (p && intact(p.texte, p.lectures, p.versions)) store.set('precedent', null)
   afficherRevenir()
 }
 
 function afficherRevenir () {
-  const p = store.get('precedent', null)
+  const p = misDeCote()
   const bouton = $('#revenir')
-  bouton.hidden = !(p && typeof p.texte === 'string')
-  if (!bouton.hidden) bouton.textContent = `↩ revenir à « ${p.titre || 'Sans titre'} »`
+  bouton.hidden = !p
+  if (p) bouton.textContent = `↩ revenir à « ${p.titre || 'Sans titre'} »`
 }
 
-function revenir () {
-  const p = store.get('precedent', null)
-  if (!p || typeof p.texte !== 'string') return
-  const courant = instantane()
+// Ce que l'action ferait perdre, et la question à poser s'il y a lieu.
+// action : 'exemple' (ouvrir un exemple), 'revenir' (à son poème),
+// 'remplacer' (Nouveau, Ouvrir). Vrai : on peut continuer.
+async function avantDeQuitter (action) {
+  const risques = []
+  const aExporter = []
+  const titre = t => `« ${t || 'Sans titre'} »`
+  const texte = view.state.doc.toString()
+  if (etatPoeme.exemple != null) {
+    if (etatPoeme.modifie && texte.trim()) risques.push(`Vos modifications de l'exemple ${titre(poeme.titre)} seront perdues.`)
+  } else if (action === 'remplacer' && etatPoeme.modifie && texte.trim()) {
+    risques.push(`Votre poème ${titre(poeme.titre)} a des modifications non exportées.`)
+    aExporter.push(() => telecharger(exporterTravail(etatDuTravail()), nomDeFichier(poeme.titre) + '.atelier.json', 'application/json'))
+  }
+  // le poème mis de côté se perd quand on le remplace, ou quand le poème à
+  // l'écran (à soi) prend sa place pour aller lire un exemple
+  const p = misDeCote()
+  const perdu = action === 'remplacer' || (action === 'exemple' && etatPoeme.exemple == null)
+  if (p && perdu && p.modifie !== false) {
+    risques.push(`Votre poème ${titre(p.titre)}, gardé de côté, a des modifications non exportées.`)
+    aExporter.push(() => telecharger(exporterTravail({
+      titre: p.titre, texte: p.texte, lectures: p.lectures || {},
+      versions: new Map(Object.entries(p.versions || {})),
+      reglages: { ...(p.cadre || {}), poids: null },
+      calibrationImportee: null
+    }), nomDeFichier(p.titre) + '.atelier.json', 'application/json'))
+  }
+  if (!risques.length) return true
+  const reponse = await demander(risques, { exporter: aExporter.length > 0 })
+  if (reponse === 'exporter') aExporter.forEach(f => f())
+  return reponse === 'exporter' || reponse === 'continuer'
+}
+
+// Boîte d'avertissement (#avertissement) : 'exporter', 'continuer' ou
+// 'annuler' (Échap, ou fermeture).
+function demander (lignes, { exporter }) {
+  const boite = $('#avertissement')
+  $('#avert-texte').replaceChildren(...lignes.map(l => Object.assign(document.createElement('p'), { textContent: l })))
+  $('#avert-exporter').hidden = !exporter
+  $('#avert-continuer').textContent = exporter ? 'Continuer sans exporter' : 'Continuer'
+  $('#avert-aide').hidden = !exporter
+  boite.returnValue = ''
+  return new Promise(resolve => {
+    boite.addEventListener('close', () => { resolve(boite.returnValue || 'annuler'); view.focus() }, { once: true })
+    boite.showModal()
+    ;(exporter ? $('#avert-exporter') : $('#avert-annuler')).focus()
+  })
+}
+
+async function revenir () {
+  const p = misDeCote()
+  if (!p) return
+  const depuisExemple = etatPoeme.exemple != null
+  if (depuisExemple && !await avantDeQuitter('revenir')) return
+  // navigateur d'avant : deux poèmes à soi, échangés comme avant
+  const courant = depuisExemple ? null : { ...instantane(), modifie: etatPoeme.modifie }
   chargerTexte(p.texte, p.lectures || {}, { titre: p.titre || '' })
   variants = new Map(Object.entries(p.versions || {}).map(([k, v]) => [Number(k), v])); saveVariants()
   if (p.cadre) {
@@ -1356,10 +1552,11 @@ function revenir () {
     if (p.cadre.registre) settings.registre = p.cadre.registre
     if (p.cadre.calibration && toutesCalibrations().some(c => c.key === p.cadre.calibration)) settings.calibration = p.cadre.calibration
   }
+  definirEtat({ exemple: null, modifie: p.modifie !== false })
   frameChanged()
   renderLine()
   view.dispatch({ effects: refreshDecos.of(null) })
-  if (courant.texte.trim()) store.set('precedent', courant); else store.set('precedent', null)
+  store.set('precedent', courant && courant.texte.trim() ? courant : null)
   afficherRevenir()
   view.focus()
 }
@@ -1379,7 +1576,7 @@ function chargerTexte (texte, lues, p) {
   analysis = null; index = null; pinnedRep = null; hotRep = null; updateHot()
   lastCursorLine = -1
   $('#try-input').value = ''
-  $('#lecture-input').value = ''
+  edition = null
   view.dispatch({ effects: refreshDecos.of(null) })
   renderSidebar()
   renderPoemeTitre()
