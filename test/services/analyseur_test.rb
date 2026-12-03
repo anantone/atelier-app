@@ -102,8 +102,13 @@ class AnalyseurTest < ActiveSupport::TestCase
     assert_equal calcule[:signature], relu[:signature]
     assert relu[:impose]
 
+    # sans « | », un seul groupe ; les mesures, elles, suivent les accents ˈ
+    # gardés (signature par mesures, d'un accent au suivant)
     fusionne = analyseur.analyser(requete(vers, transcriptions: { vers.first => calcule[:reading].delete("|") }))
-    assert_equal [ calcule[:count] ], fusionne[:verses].first[:signature]
+    v = fusionne[:verses].first
+    refute_includes v[:reading], "|"
+    assert_equal [ 3, 2 ], calcule[:signature]
+    assert_equal calcule[:signature], v[:signature]
   end
 
   test "apport de chaque vers et motifs rythmiques" do
@@ -144,6 +149,25 @@ class AnalyseurTest < ActiveSupport::TestCase
     end
     analyseur.analyser(requete(POEME + [ "Aimer à loisir" ]))
     assert_equal "miss", Analyseur.prendre_cache
+  end
+
+  test "cache des lignes de scansion : mêmes réponses avec et sans, au fil de modifications" do
+    skip "scansion sans CacheLignes" unless Scansion.respond_to?(:cache_lignes=)
+    lignes = Exemples.parametres(Exemples.tous.first)["lines"]
+    versions = [ lignes ]
+    3.times { |k| versions << versions.last.dup.tap { |l| l[k * 2] = "#{l[k * 2]} encore" } }
+    reponses = lambda do
+      analyseur = Analyseur.new(cache_max: 0)
+      versions.map { |v| JSON.generate(analyseur.analyser(requete(v))) }
+    end
+    avant = Scansion.cache_lignes
+    Scansion.cache_lignes = Scansion::CacheLignes.new(max: 10_000)
+    avec = reponses.call
+    assert_operator Scansion.cache_lignes.size, :>, lignes.size
+    Scansion.cache_lignes = nil
+    assert_equal reponses.call, avec
+  ensure
+    Scansion.cache_lignes = avant if Scansion.respond_to?(:cache_lignes=)
   end
 
   test "cache borné : la demande la moins récente sort d'abord" do

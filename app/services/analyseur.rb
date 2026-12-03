@@ -174,7 +174,7 @@ class Analyseur
         result = Claudel.score(poem, config: config)
         vi = verses.index { |(li, _)| li == req.ligne }
         verse = vi && poem[vi]
-        sig = verse && Scansion::Rythme.signature(verse)
+        sig = verse && Scansion::Rythme.signature_mesures(verse)
         { text: cand, score: result.score, calibrated: result.calibre,
           criteria: valeurs_criteres(result),
           syllables: verse&.syllabes&.size, signature: sig }
@@ -408,7 +408,8 @@ class Analyseur
           stress: (if phrase.include?(i) then "phrase" elsif beats.include?(i) then "beat" end),
           group_end: group_ends.include?(i) && i != n - 1 }
       end
-      sig = Scansion::Rythme.signature(analysis)
+      # mesures d'accent à accent, celles que note le critère rythmique
+      sig = Scansion::Rythme.signature_mesures(analysis)
       # lecture : syllabes, accents (ˈ) et fins de groupe (|), la notation qu'on
       # corrige à la main (scansion la relit, marques comprises)
       { line: line_idx, count: n, syllables: syllables, words: words, reading: analysis.notation_temps,

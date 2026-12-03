@@ -71,6 +71,16 @@ main[hidden] { display: none; }
 .retour { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; background: var(--bg); padding: 6px 12px 6px 16px; font-size: 13px; }
 .retour:has(#revenir:not([hidden])) { border-bottom: 1px solid var(--line); }
 .retour #aide-lecture { margin-left: auto; }
+/* « Texte seul » : pressé, il ramène à l'analyse */
+button.bascule { font: 12px var(--sans); color: var(--muted); background: none; border: 1px solid var(--line); border-radius: 6px; padding: 1px 8px; }
+button.bascule:hover { color: var(--ink); border-color: var(--accent); }
+button.bascule[aria-pressed="true"] { color: var(--ink); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+/* texte seul (editeur.js) : le poème sur toute la largeur, sans gouttières,
+   panneau latéral, aide de lecture ni ligne d'état */
+body.texte-seul main { grid-template-columns: minmax(0, 1fr); }
+body.texte-seul :is(.sidebar, .separateur, #aide-lecture, #aide-lecture-texte, .status, .cm-gutters) { display: none; }
+body.texte-seul #editor { padding-left: 24px; }
+body.texte-seul .cm-activeLine { background: transparent; }
 .aide-bulle { position: absolute; top: calc(100% - 2px); right: 12px; max-width: 320px; padding: 8px 10px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 18px rgb(0 0 0 / .12); }
 
 .sidebar { border-left: 1px solid var(--line); overflow: auto; background: var(--bg); }

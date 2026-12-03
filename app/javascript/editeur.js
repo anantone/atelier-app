@@ -44,6 +44,12 @@ let baseline = store.get('baseline', null)
 let variants = new Map(Object.entries(store.get('variants', {})).map(([k, v]) => [Number(k), v])) // line number -> [text]
 let variantScores = null // { line, results }
 let apports = new Map() // line number -> /api/apport answer, for the analysis on screen
+let docAnalyse = null // texte du poème quand l'analyse à l'écran a été faite
+// Texte seul (bouton en haut de l'éditeur, Alt+T) : le poème sans marques,
+// ligne phonétique, gouttières ni panneau latéral, et sans analyse tant qu'il
+// dure. Les réglages d'Affichage n'y sont pour rien : ils reviennent tels
+// quels en sortant. Gardé dans ce navigateur, à part des réglages.
+let texteSeul = store.get('texteSeul', false)
 // poème en cours : titre, lectures corrigées à la main
 // { texte du vers => « syl-syl-… » }
 let poeme = store.get('poeme', { titre: '' })
@@ -207,7 +213,7 @@ function redessinerIpa () {
 function ouvrirLecture (vi) {
   const v = analysis && analysis.verses[vi]
   const texte = texteDuVers(v)
-  if (!texte || !settings.layers.ipa) return false
+  if (!texte || texteSeul || !settings.layers.ipa) return false
   const valeur = v.reading || v.syllables.map(s => s.text).join('-')
   edition = { texte, valeur, initiale: valeur, debut: valeur.length, fin: valeur.length }
   redessinerIpa()
@@ -294,7 +300,7 @@ const ipaLayer = layer({
   update: (update) => update.docChanged || update.geometryChanged || update.viewportChanged ||
     update.transactions.some(tr => tr.effects.some(e => e.is(refreshDecos))),
   markers (view) {
-    if (!analysis || !settings.layers.ipa) return []
+    if (texteSeul || !analysis || !settings.layers.ipa) return []
     const scroll = view.scrollDOM.getBoundingClientRect()
     const baseLeft = scroll.left - view.scrollDOM.scrollLeft * view.scaleX
     const baseTop = scroll.top - view.scrollDOM.scrollTop * view.scaleY
@@ -458,7 +464,7 @@ function letterMarks (v, vi, line) {
 
 function buildDecorations (state) {
   generation++
-  if (!analysis || !index) return Decoration.none
+  if (texteSeul || !analysis || !index) return Decoration.none
   const doc = state.doc
   const items = [] // [from, to, deco]
   const classique = analysis.mode === 'classique'
@@ -575,6 +581,7 @@ function cursorLine () { return view.state.doc.lineAt(view.state.selection.main.
 
 function scheduleAnalysis (delay = 280) {
   clearTimeout(timer)
+  if (texteSeul) return // relancée en sortant du texte seul
   timer = setTimeout(runAnalysis, delay)
 }
 
@@ -627,6 +634,7 @@ async function runAnalysis () {
     ])
     if (seq !== requestSeq || view.state.doc.toString() !== docText) return // stale
     analysis = result.empty ? null : result
+    docAnalyse = docText
     index = analysis ? buildIndex(analysis) : null
     variantScores = vres ? { line: lineNo, results: vres } : null
     apports = new Map()
@@ -644,7 +652,7 @@ async function runAnalysis () {
 // par ligne jusqu'à l'analyse suivante. Sans lui, le panneau du vers montre
 // le reste ; une erreur ici n'en est pas une pour l'analyse.
 async function chargerApport (lineNo) {
-  if (!analysis || analysis.verses.length < 2 || apports.has(lineNo)) return
+  if (texteSeul || !analysis || analysis.verses.length < 2 || apports.has(lineNo)) return
   if (!analysis.verses.some(v => v.line === lineNo)) return
   const seq = requestSeq
   const docText = view.state.doc.toString()
@@ -667,6 +675,7 @@ function scheduleLineUpdate (delay = 120) {
 }
 
 async function updateLine () {
+  if (texteSeul) return
   const lineNo = cursorLine()
   chargerApport(lineNo)
   const list = variants.get(lineNo)
@@ -899,7 +908,7 @@ function renderLine () {
     title.textContent = `Vers ${analysis.verses.indexOf(v) + 1}`
     info.innerHTML = `<div class="stats">
         <span><b>${esc(v.count)}</b> syll.</span>
-        <span>groupes <b>${esc(v.signature.join(' + ') || '—')}</b></span>
+        <span title="tailles des mesures, d’un accent au suivant">mesures <b>${esc(v.signature.join(' + ') || '—')}</b></span>
         <span>rég. <b>${esc(v.regularity)}</b></span>
         ${partDuVers(v)}
         ${f ? `<span title="score du poème − score du poème sans ce vers${'\n'}${esc(analysis.criteria.map(c => `${c.label} : ${fmtScore(f.criteria[c.key], cal)}`).join('\n'))}">apport ${deltaSpan(f.delta, cal)}</span>` : ''}
@@ -1003,7 +1012,7 @@ function renderReps () {
   }).join('')
 }
 
-// Onglet Rythme : motifs du critère « patterns rythmiques » (vers aux groupes
+// Onglet Rythme : motifs du critère « patterns rythmiques » (vers aux mesures
 // de même taille, signature dominante reprise), puis la signature de chaque vers.
 function rythmeHtml () {
   const motifs = index.rhythm
@@ -1016,7 +1025,7 @@ function rythmeHtml () {
       : `vers régulier (régularité ${m.value})`
     const titre = m.type === 'recurrence'
       ? `la signature la plus fréquente du poème : +1 par vers au-delà du premier`
-      : `groupes de même taille dans le vers : +1 par taille répétée, +1 par paire voisine égale`
+      : `mesures de même taille dans le vers : +1 par taille répétée, +1 par paire voisine égale`
     return `<details class="rep ${pinnedRep === m.id ? 'pinned' : ''}" data-rep="${esc(m.id)}">
       <summary title="${esc(titre)}">
         <span class="swatch"></span>
@@ -1028,8 +1037,8 @@ function rythmeHtml () {
     </details>`
   }).join('')
   const sigs = analysis.verses.map((v, vi) => `<span title="${esc(texteDuVers(v))}">v${vi + 1} <b>${esc(v.signature.join('+') || '—')}</b></span>`).join(' · ')
-  return (items || '<span class="muted small">Aucun motif : aucun vers n’a deux groupes de même taille, aucune signature ne revient.</span>') +
-    `<div class="signatures small muted">Groupes de chaque vers (syllabes) : ${sigs}</div>`
+  return (items || '<span class="muted small">Aucun motif : aucun vers n’a deux mesures de même taille, aucune signature ne revient.</span>') +
+    `<div class="signatures small muted">Mesures de chaque vers (syllabes, d’un accent au suivant) : ${sigs}</div>`
 }
 
 // highlight every occurrence of one repetition (text + phonetic layers)
@@ -1145,7 +1154,7 @@ const view = new EditorView({
       EditorView.lineWrapping,
       EditorView.theme({ '.cm-scroller': { fontFamily: 'var(--serif)', lineHeight: '1.55' } }),
       placeholder('Écrivez votre poème ici — un vers par ligne :)'),
-      keymap.of([{ key: 'Alt-l', run: lectureDuVersCourant }, { key: 'Alt-Enter', run: keepVariant }, { key: 'Alt-ArrowUp', run: () => cycleVariant(-1) }, { key: 'Alt-ArrowDown', run: () => cycleVariant(1) }, ...defaultKeymap, ...historyKeymap]),
+      keymap.of([{ key: 'Alt-l', run: lectureDuVersCourant }, { key: 'Alt-t', run: () => { basculerTexteSeul(); return true } }, { key: 'Alt-Enter', run: keepVariant }, { key: 'Alt-ArrowUp', run: () => cycleVariant(-1) }, { key: 'Alt-ArrowDown', run: () => cycleVariant(1) }, ...defaultKeymap, ...historyKeymap]),
       decoField,
       ipaLayer,
       apportGutter,
@@ -1180,6 +1189,43 @@ function redraw () {
   if (analysis) index = buildIndex(analysis)
   view.dispatch({ effects: refreshDecos.of(null) })
   renderReps(); updateHot()
+}
+
+// ---- texte seul ----------------------------------------------------------
+
+// Pose l'état à l'écran (classe du corps, bouton). Le haut de la fenêtre
+// garde la même ligne du poème : la ligne phonétique qui apparaît ou
+// disparaît change la hauteur de chaque vers.
+function appliquerTexteSeul () {
+  document.body.classList.toggle('texte-seul', texteSeul)
+  const b = $('#texte-seul')
+  b.setAttribute('aria-pressed', String(texteSeul))
+  b.title = texteSeul ? 'Revenir à l’analyse (Alt+T)' : 'Voir le poème seul, sans marques ni analyse (Alt+T)'
+}
+
+function basculerTexteSeul () {
+  // le premier vers qui commence sous la barre collante du haut de
+  // l'éditeur (celui d'au-dessus n'y montre que sa ligne phonétique)
+  const barre = $('.retour').getBoundingClientRect()
+  const h = Math.max(0, barre.bottom - view.documentTop)
+  const bloc = view.lineBlockAtHeight(h)
+  const haut = bloc.top < h - 4 && bloc.to < view.state.doc.length ? bloc.to + 1 : bloc.from
+  texteSeul = !texteSeul
+  store.set('texteSeul', texteSeul)
+  appliquerTexteSeul()
+  if (texteSeul) {
+    clearTimeout(timer); clearTimeout(lineTimer)
+    requestSeq++ // une réponse en route ne s'applique plus
+    edition = null
+    setStatus('')
+  } else if (analysis && docAnalyse !== view.state.doc.toString()) {
+    // le poème a changé pendant le texte seul : rien de l'ancienne analyse
+    // à l'écran en attendant la nouvelle
+    analysis = null; index = null; apports = new Map(); variantScores = null
+  }
+  view.dispatch({ effects: [refreshDecos.of(null), EditorView.scrollIntoView(haut, { y: 'start', yMargin: barre.height })] })
+  if (!texteSeul) { renderSidebar(); scheduleAnalysis(0) }
+  view.focus()
 }
 
 // ---- settings page -------------------------------------------------------
@@ -1528,6 +1574,8 @@ function initControls () {
     renderPoemeTitre()
   })
 
+  $('#texte-seul').addEventListener('click', basculerTexteSeul)
+
   // ---- lecture corrigée ----
   // « ? » en haut de l'éditeur : l'aide est dans le title (survol) ; un clic
   // l'ouvre aussi en bulle (écran tactile, clavier) ; un clic ailleurs ou
@@ -1792,6 +1840,7 @@ function chargerTexte (texte, lues, p) {
 }
 
 initControls()
+appliquerTexteSeul()
 renderPoemeTitre()
 renderFrame()
 route()

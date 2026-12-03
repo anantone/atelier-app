@@ -36,8 +36,11 @@
   <main id="editor-view">
     <section class="editor-pane">
       <%# En haut, toujours visible au-dessus du texte : retour au poème mis de côté,
-          et l'aide sur ce qui se fait dans l'éditeur (« ? »). %>
+          bascule « Texte seul », et l'aide sur ce qui se fait dans l'éditeur (« ? »). %>
       <div class="retour">
+        <%# texte seul : le poème sans marques ni analyse, à gauche pour
+            ne pas bouger quand le panneau latéral disparaît (editeur.js : basculerTexteSeul, Alt+T) %>
+        <button type="button" id="texte-seul" class="bascule" aria-pressed="false">Texte seul</button>
         <button type="button" id="revenir" class="link" hidden></button>
         <button type="button" id="aide-lecture" class="aide" aria-expanded="false" aria-controls="aide-lecture-texte"
                 aria-label="Aide : corriger la lecture" title="Lecture : le crayon au bout de la ligne phonétique (ou Alt+L) pour la corriger ; un clic sur une syllabe l’accentue, entre deux syllabes coupe le groupe.">?</button>

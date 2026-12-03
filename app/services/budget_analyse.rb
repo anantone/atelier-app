@@ -17,14 +17,21 @@ class BudgetAnalyse
     @demandeur = demandeur
   end
 
-  # Vrai si une fenêtre a déjà épuisé son budget.
+  # Vrai si une fenêtre a déjà épuisé son budget. Une seule lecture pour
+  # les deux fenêtres : chaque accès au magasin de production (Solid Cache,
+  # SQLite) coûte, à chaque demande.
   def epuise?
-    FENETRES.any? { |nom, (duree, max)| @magasin.read(cle(nom, duree), raw: true).to_i >= max }
+    cles = FENETRES.to_h { |nom, (duree, max)| [ cle(nom, duree), max ] }
+    lus = @magasin.read_multi(*cles.keys, raw: true)
+    cles.any? { |cle, max| lus[cle].to_i >= max }
   end
 
-  # Ajoute le temps d'une analyse (même interrompue) à chaque fenêtre.
+  # Ajoute le temps d'une analyse (même interrompue) à chaque fenêtre. Rien
+  # pour 0 ms (réponse du cache de l'analyseur) : pas d'écriture inutile.
   def ajouter(millisecondes)
     ms = millisecondes.ceil
+    return if ms <= 0
+
     FENETRES.each do |nom, (duree, _)|
       @magasin.increment(cle(nom, duree), ms, expires_in: duree * 2)
     end

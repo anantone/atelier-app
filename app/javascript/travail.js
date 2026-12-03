@@ -169,7 +169,7 @@ export function rapportTexte (a, c) {
     const texte = (c.lignes[v.line] || '').trim()
     out.push(`  ${String(i + 1).padStart(3)}. ${texte}`)
     out.push(`       ${ligneApi(v, a.mode === 'classique')}`)
-    const notes = [`${v.count} syll.`, `groupes ${v.signature.join('+') || '—'}`, `régularité ${v.regularity}`]
+    const notes = [`${v.count} syll.`, `mesures ${v.signature.join('+') || '—'}`, `régularité ${v.regularity}`]
     if (v.impose) notes.push('lecture corrigée à la main')
     out.push(`       ${notes.join(' · ')}`)
     for (const w of v.avertissements) out.push(`       ⚠ ${w}`)
