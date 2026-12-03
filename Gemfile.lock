@@ -100,8 +100,8 @@ GEM
       rack-test (>= 0.6.3)
       regexp_parser (>= 1.5, < 3.0)
       xpath (~> 3.2)
-    claudel (0.6.1)
-      scansion (~> 4.4)
+    claudel (0.6.2)
+      scansion (~> 4.5)
     concurrent-ruby (1.3.8)
     connection_pool (3.0.3)
     crass (1.0.9)
@@ -307,7 +307,7 @@ GEM
       rubocop-rails (>= 2.30)
     ruby-progressbar (1.13.0)
     rubyzip (3.7.1)
-    scansion (4.4.0)
+    scansion (4.5.0)
       phonemizer_ffi (~> 0.1)
     securerandom (0.4.1)
     selenium-webdriver (4.54.0)
@@ -389,7 +389,7 @@ DEPENDENCIES
   puma (>= 5.0)
   rails (~> 8.1.4, >= 8.1.4.1)
   rubocop-rails-omakase
-  scansion (~> 4.4)
+  scansion (~> 4.5)
   selenium-webdriver
   solid_cache
   sqlite3 (>= 2.1)
@@ -423,7 +423,7 @@ CHECKSUMS
   bundler (4.1.0) sha256=d7b7a797b988e544a0677a9c6ed78146f2f63d05ae1af8bc7d9426cf88b46377
   bundler-audit (0.9.3) sha256=81c8766c71e47d0d28a0f98c7eed028539f21a6ea3cd8f685eb6f42333c9b4e9
   capybara (3.40.0) sha256=42dba720578ea1ca65fd7a41d163dd368502c191804558f6e0f71b391054aeef
-  claudel (0.6.1) sha256=aba72c08979caeb8786ce545a7808a0d4c948ddbc4745efc104ba08431b38511
+  claudel (0.6.2) sha256=0e91b2af050356dda50f7191aeac61a1e28347e42b4a0248b2e2027a59192f5e
   concurrent-ruby (1.3.8) sha256=b2f1be836e968ccc78ccfce277ea79c72a88633f22306782c16ff23fb415d1e1
   connection_pool (3.0.3) sha256=e0f8ee3ee0039396753e06e8a2dde0ef028e40f7df29e97f57da7577c489cb5e
   crass (1.0.9) sha256=5d39d4246b0b2d42abf3af08dde783c0d1015d3e7dbec0e764bbf0c61baa215c
@@ -514,7 +514,7 @@ CHECKSUMS
   rubocop-rails-omakase (1.1.0) sha256=2af73ac8ee5852de2919abbd2618af9c15c19b512c4cfc1f9a5d3b6ef009109d
   ruby-progressbar (1.13.0) sha256=80fc9c47a9b640d6834e0dc7b3c94c9df37f08cb072b7761e4a71e22cff29b33
   rubyzip (3.7.1) sha256=483aa0f698822a290c0edf2aee6f41bc80870878cb5cd74af03b48d006c85e9e
-  scansion (4.4.0) sha256=243b2899309c026392e90060dd9e1f51f5f828ae658b96f37bba1d56c3da0f1a
+  scansion (4.5.0) sha256=486296462f5177219fac37da1e80d0b3ca259b56659d39a0eafce4a626e5b17f
   securerandom (0.4.1) sha256=cc5193d414a4341b6e225f0cb4446aceca8e50d5e1888743fac16987638ea0b1
   selenium-webdriver (4.54.0) sha256=05d70985b35d340db8d9d976ef5ed6e4559f2fad849f44359cc83d9c46698f7d
   solid_cache (1.0.10) sha256=bc05a2fb3ac78a6f43cbb5946679cf9db67dd30d22939ededc385cb93e120d41

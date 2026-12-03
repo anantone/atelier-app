@@ -11,6 +11,7 @@ Rails.application.routes.draw do
 
   namespace :api do
     post "analyse" => "analyses#analyse"
+    post "apport" => "analyses#apport"
     post "variantes" => "analyses#variantes"
     get "calibrations" => "analyses#calibrations"
     post "calibrations/verifier" => "analyses#verifier_calibration"

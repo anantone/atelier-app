@@ -4,12 +4,27 @@ class Api::AnalysesControllerTest < ActionDispatch::IntegrationTest
   POEME = [ "Mon enfant, ma sœur,", "Songe à la douceur", "", "D'aller là-bas vivre ensemble !" ].freeze
 
   test "analyse d'un poème" do
-    post api_analyse_path, params: { lines: POEME, focus: 1 }, as: :json
+    post api_analyse_path, params: { lines: POEME }, as: :json
     assert_response :success
     corps = response.parsed_body
     assert corps["calibrated"]
     assert_equal [ 0, 1, 3 ], corps["verses"].map { |v| v["line"] }
-    assert_equal 1, corps.dig("focus", "line")
+    assert_not corps.key?("focus")
+    assert_includes %w[hit miss], response.headers["X-Atelier-Cache"]
+  end
+
+  test "apport d'un vers" do
+    post api_apport_path, params: { lines: POEME, line: 1 }, as: :json
+    assert_response :success
+    assert_equal 1, response.parsed_body["line"]
+    assert response.parsed_body["delta"].is_a?(Float)
+    post api_apport_path, params: { lines: POEME, line: 2 }, as: :json # ligne vide
+    assert_response :success
+    assert_nil response.parsed_body
+    post api_apport_path, params: { lines: POEME }, as: :json
+    assert_response :unprocessable_content
+    post api_apport_path, params: { lines: POEME, line: 9 }, as: :json
+    assert_response :unprocessable_content
   end
 
   test "poème vide" do

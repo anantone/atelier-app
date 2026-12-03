@@ -43,6 +43,7 @@ let pinnedRep = null // repetition id clicked in the sidebar
 let baseline = store.get('baseline', null)
 let variants = new Map(Object.entries(store.get('variants', {})).map(([k, v]) => [Number(k), v])) // line number -> [text]
 let variantScores = null // { line, results }
+let apports = new Map() // line number -> /api/apport answer, for the analysis on screen
 // poème en cours : titre, lectures corrigées à la main
 // { texte du vers => « syl-syl-… » }
 let poeme = store.get('poeme', { titre: '' })
@@ -612,12 +613,11 @@ async function post (url, body) {
 async function runAnalysis () {
   const seq = ++requestSeq
   const docText = view.state.doc.toString()
-  const focus = cursorLine()
   setStatus('analyse…')
   const t0 = performance.now()
   try {
-    const body = requestBody({ focus })
-    const lineNo = focus
+    const body = requestBody()
+    const lineNo = cursorLine()
     const lineVariants = variants.get(lineNo)
     const [result, vres] = await Promise.all([
       post('/api/analyse', body),
@@ -629,9 +629,55 @@ async function runAnalysis () {
     analysis = result.empty ? null : result
     index = analysis ? buildIndex(analysis) : null
     variantScores = vres ? { line: lineNo, results: vres } : null
+    apports = new Map()
     view.dispatch({ effects: refreshDecos.of(null) })
     renderSidebar()
     setStatus(analysis ? `${analysis.verses.length} vers · régime ${analysis.mode} · ${Math.round(performance.now() - t0)} ms` : '')
+    chargerApport(cursorLine())
+  } catch (err) {
+    if (seq === requestSeq) setStatus('Erreur : ' + err.message, true)
+  }
+}
+
+// Apport du vers (score du poème − score du poème sans lui) : un second score
+// du poème entier, demandé après l'analyse pour ne pas la retarder, et gardé
+// par ligne jusqu'à l'analyse suivante. Sans lui, le panneau du vers montre
+// le reste ; une erreur ici n'en est pas une pour l'analyse.
+async function chargerApport (lineNo) {
+  if (!analysis || analysis.verses.length < 2 || apports.has(lineNo)) return
+  if (!analysis.verses.some(v => v.line === lineNo)) return
+  const seq = requestSeq
+  const docText = view.state.doc.toString()
+  try {
+    const a = await post('/api/apport', requestBody({ line: lineNo }))
+    if (seq !== requestSeq || view.state.doc.toString() !== docText) return // stale
+    apports.set(lineNo, a)
+    if (cursorLine() === lineNo) renderLine()
+  } catch (err) {
+    console.warn('apport du vers :', err.message)
+  }
+}
+
+// Le curseur change de vers : son apport, et les scores de ses versions s'il
+// en a. Le poème n'a pas changé : pas de nouvelle analyse.
+let lineTimer = null
+function scheduleLineUpdate (delay = 120) {
+  clearTimeout(lineTimer)
+  lineTimer = setTimeout(updateLine, delay)
+}
+
+async function updateLine () {
+  const lineNo = cursorLine()
+  chargerApport(lineNo)
+  const list = variants.get(lineNo)
+  if (!analysis || !list || !list.length) return
+  const seq = requestSeq
+  const docText = view.state.doc.toString()
+  try {
+    const vres = await post('/api/variantes', requestBody({ line: lineNo, candidates: candidatesFor(lineNo) }))
+    if (seq !== requestSeq || view.state.doc.toString() !== docText) return // stale
+    variantScores = { line: lineNo, results: vres }
+    if (cursorLine() === lineNo) renderLine()
   } catch (err) {
     if (seq === requestSeq) setStatus('Erreur : ' + err.message, true)
   }
@@ -849,7 +895,7 @@ function renderLine () {
     title.textContent = 'Vers courant'
     info.innerHTML = 'Placez le curseur sur un vers.'
   } else {
-    const f = analysis.focus && analysis.focus.line === lineNo ? analysis.focus : null
+    const f = apports.get(lineNo) || null
     title.textContent = `Vers ${analysis.verses.indexOf(v) + 1}`
     info.innerHTML = `<div class="stats">
         <span><b>${esc(v.count)}</b> syll.</span>
@@ -1118,7 +1164,7 @@ const view = new EditorView({
           if (ln !== lastCursorLine) {
             lastCursorLine = ln
             $('#try-input').value = ''
-            if (!update.docChanged) { renderLine(); scheduleAnalysis(120) } // refresh line contribution + variants
+            if (!update.docChanged) { renderLine(); scheduleLineUpdate(120) } // line contribution + variants
           }
         }
       })

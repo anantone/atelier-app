@@ -5,18 +5,30 @@
 class Api::AnalysesController < Api::BaseController
   # L'éditeur demande une analyse à chaque pause de frappe (et un essai de
   # versions s'il y en a) : une frappe soutenue reste sous ces limites.
-  rate_limit to: 120, within: 1.minute, only: %i[analyse variantes], name: "analyse-minute",
+  rate_limit to: 120, within: 1.minute, only: %i[analyse apport variantes], name: "analyse-minute",
              by: -> { demandeur }, store: MAGASIN_DEBIT, with: -> { trop_de_demandes }
-  rate_limit to: 2_000, within: 1.hour, only: %i[analyse variantes], name: "analyse-heure",
+  rate_limit to: 2_000, within: 1.hour, only: %i[analyse apport variantes], name: "analyse-heure",
              by: -> { demandeur }, store: MAGASIN_DEBIT, with: -> { trop_de_demandes }
   # … et le temps d'analyse consommé (BudgetAnalyse), qui compte vraiment.
-  around_action :compter_le_temps, only: %i[analyse variantes]
+  around_action :compter_le_temps, only: %i[analyse apport variantes]
   rate_limit to: 30, within: 1.minute, only: :verifier_calibration, name: "verifier-calibration",
              by: -> { demandeur }, store: MAGASIN_DEBIT, with: -> { trop_de_demandes }
 
   # POST /api/analyse
+  # En-tête X-Atelier-Cache : hit si la réponse venait du cache de l'analyseur.
   def analyse
-    render json: Analyseur.instance.analyser(RequeteAnalyse.new(params))
+    reponse = Analyseur.instance.analyser(RequeteAnalyse.new(params))
+    response.set_header("X-Atelier-Cache", Analyseur.prendre_cache)
+    render json: reponse
+  end
+
+  # POST /api/apport { …comme /api/analyse, line: indice }
+  # Apport du vers : score du poème − score du poème sans lui (null pour une
+  # ligne vide ou un poème d'un vers). L'éditeur le demande après l'analyse.
+  def apport
+    reponse = Analyseur.instance.apport(RequeteAnalyse.new(params, apport: true))
+    response.set_header("X-Atelier-Cache", Analyseur.prendre_cache)
+    render json: reponse
   end
 
   # POST /api/variantes

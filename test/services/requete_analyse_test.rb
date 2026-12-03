@@ -15,10 +15,21 @@ class RequeteAnalyseTest < ActiveSupport::TestCase
     assert_equal ligne.tr("\t", " "), req.lignes.first
   end
 
+  test "les chiffres passent, tels quels" do
+    lignes = [ "Le soir de mes 41 ans,", "600 000 habitants, 1,5 cm, 1h23, en 1914" ]
+    assert_equal lignes, RequeteAnalyse.new({ "lines" => lignes }).lignes
+  end
+
+  test "un chiffre dans une lecture corrigée est refusé" do
+    erreur = assert_raises(RequeteAnalyse::Invalide) do
+      RequeteAnalyse.new({ "lines" => [ "mes 41 ans" ], "transcriptions" => { "mes 41 ans" => "me-ka-ʁɑ̃t-1" } })
+    end
+    assert_match(/« 1 »/, erreur.message)
+  end
+
   test "caractères hors du français refusés, avec la ligne et le caractère" do
     {
       "Mon enfant 🌹" => /ligne 2 : le caractère « 🌹 »/,
-      "En 1914" => /ligne 2 : le chiffre « 1 ».*toutes lettres/,
       "Mon\u0000 enfant" => /U\+0000/,
       "ma\u200b sœur" => /U\+200B/,
       "e\u0301té" => /U\+0301/,
@@ -80,5 +91,21 @@ class RequeteAnalyseTest < ActiveSupport::TestCase
     long = { "lines" => Array.new(200, ("a" * 9 + " ") * 6), "line" => 0 }
     assert_raises(RequeteAnalyse::TropGrande) { RequeteAnalyse.new(long.merge("candidates" => Array.new(6, "x")), variantes: true) }
     assert_equal 5, RequeteAnalyse.new(long.merge("candidates" => Array.new(5, "x")), variantes: true).candidats.size
+  end
+
+  test "apport : ligne exigée, dans le poème" do
+    assert_equal 1, RequeteAnalyse.new({ "lines" => %w[a b], "line" => 1 }, apport: true).ligne
+    assert_raises(RequeteAnalyse::Invalide) { RequeteAnalyse.new({ "lines" => %w[a b] }, apport: true) }
+    assert_raises(RequeteAnalyse::Invalide) { RequeteAnalyse.new({ "lines" => %w[a b], "line" => 2 }, apport: true) }
+  end
+
+  test "clé de cache : ce dont dépend l'analyse, pas la ligne demandée" do
+    cle = ->(params, **o) { RequeteAnalyse.new({ "lines" => %w[a b] }.merge(params), **o).cle }
+    assert_equal cle.({}), cle.({ "line" => 1 }, apport: true)
+    assert_equal cle.({ "weights" => { "rimes" => 1, "echos" => 2 } }), cle.({ "weights" => { "echos" => 2, "rimes" => 1 } })
+    [ { "lines" => %w[a c] }, { "mode" => "classique" }, { "registre" => "parle" }, { "calibration" => "none" },
+      { "weights" => { "rimes" => 2 } }, { "transcriptions" => { "a" => "a" } } ].each do |autre|
+      assert_not_equal cle.({}), cle.(autre), autre.inspect
+    end
   end
 end

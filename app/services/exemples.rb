@@ -17,6 +17,16 @@ module Exemples
     end
   end
 
+  # Paramètres de l'analyse que l'éditeur demande en ouvrant l'exemple
+  # (editeur.js, ouvrirExemple et requestBody) avec les réglages par défaut :
+  # mêmes paramètres, même clé de cache (Analyseur#prechauffer).
+  # @param exemple [Hash] un élément de .tous
+  # @return [Hash]
+  def self.parametres(exemple)
+    { "lines" => exemple[:texte].unicode_normalize(:nfc).split("\n", -1), "mode" => exemple[:mode] || "auto",
+      "registre" => "soutenu", "calibration" => exemple[:calibration] || "reference", "transcriptions" => {} }
+  end
+
   def self.lire
     YAML.safe_load_file(FICHIER).each_with_index.map do |e, i|
       { id: i, titre: e.fetch("titre").to_s, auteur: e["auteur"].to_s, source: e["source"].to_s,

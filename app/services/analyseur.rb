@@ -17,6 +17,16 @@ require "timeout"
 # chaque analyse prend le verrou. Pour analyser en parallèle, Puma tourne en
 # plusieurs workers (processus). Les calibrations sont chargées une fois, à la
 # création, puis figées : aucune écriture partagée hors du verrou.
+#
+# Cache des analyses : chaque processus garde ses dernières analyses
+# (CACHE_MAX, les moins récemment demandées sortent d'abord), sous la clé de
+# la demande (RequeteAnalyse#cle). La même demande ne refait aucun calcul ;
+# l'apport d'un vers (#apport) reprend l'analyse du cache. #prechauffer y met
+# les poèmes d'exemple au démarrage d'un worker (config/puma.rb), à demeure :
+# les analyses de chaque pause de frappe ne les font pas sortir. Le cache a
+# son propre verrou : une réponse en cache n'attend pas l'analyse d'un autre.
+# Mémoire (mesuré le 2026-12-03) : ≈ 2 Mo par exemple, ≈ 7 Mo pour un poème de
+# 200 vers (le maximum).
 class Analyseur
   ETIQUETTES_CRITERES = {
     rimes: "Rimes et rimes internes",
@@ -67,6 +77,14 @@ class Analyseur
   # écrit.
   DUREE_MAX = Float(ENV.fetch("ATELIER_DUREE_MAX_ANALYSE", "4"))
 
+  # Analyses gardées par processus, exemples préchauffés non compris (0 : pas
+  # de cache).
+  CACHE_MAX = Integer(ENV.fetch("ATELIER_CACHE_ANALYSES", "16"))
+
+  # Une analyse en cache : la réponse JSON, et de quoi calculer l'apport d'un
+  # vers sans réanalyser (+apports+ : ligne -> apport déjà calculé).
+  Entree = Struct.new(:reponse, :poem, :config, :result, :verses, :apports)
+
   @creation = Mutex.new
 
   # L'instance du processus, créée au premier appel.
@@ -75,17 +93,67 @@ class Analyseur
   end
 
   # @param duree_max [Float] durée permise d'une analyse, en secondes
-  def initialize(duree_max: DUREE_MAX)
+  # @param cache_max [Integer] analyses gardées (0 : aucune)
+  def initialize(duree_max: DUREE_MAX, cache_max: CACHE_MAX)
     @duree_max = duree_max
     @verrou = Mutex.new
+    @cache_max = cache_max
+    @cache = {}
+    @a_demeure = {} # exemples préchauffés : jamais sortis
+    @verrou_cache = Mutex.new
     @calibrations = FICHIERS_CALIBRATION.to_h do |nom, fichier|
       [ nom, Claudel::Calibration.charger(File.join(dossier_donnees_claudel, fichier)) ]
     end.freeze
   end
 
   # @param req [RequeteAnalyse]
+  # @return [Hash] la réponse de /api/analyse
   def analyser(req)
-    sous_verrou(@duree_max) { analyser_sans_verrou(req) }
+    entree, en_cache = entree_pour(req)
+    Thread.current[:atelier_cache] = en_cache ? "hit" : "miss"
+    entree.reponse
+  end
+
+  # Apport du vers req.ligne : score du poème − score du poème sans lui, par
+  # critère aussi. Demandé à part (/api/apport) : c'est un second score du
+  # poème entier, que l'affichage de l'analyse n'attend pas.
+  # @param req [RequeteAnalyse] (apport: true)
+  # @return [Hash, nil] { line:, delta:, criteria: } ; nil pour une ligne
+  #   vide ou un poème d'un seul vers
+  def apport(req)
+    entree, en_cache = entree_pour(req)
+    connu, calcule = @verrou_cache.synchronize { [ entree.apports.key?(req.ligne), entree.apports[req.ligne] ] }
+    Thread.current[:atelier_cache] = en_cache && connu ? "hit" : "miss"
+    return calcule if connu
+
+    calcule = entree.poem &&
+              sous_verrou(@duree_max) { apport_du_vers(req.ligne, entree.verses, entree.poem, entree.config, entree.result) }
+    @verrou_cache.synchronize { entree.apports[req.ligne] = calcule }
+    calcule
+  end
+
+  # Analyse chaque poème d'exemple comme l'éditeur le demande en l'ouvrant
+  # (Exemples.parametres), et l'apport de son premier vers : le processus est
+  # chaud et les exemples sont en cache, à demeure (hors de CACHE_MAX). Une
+  # erreur est notée, jamais levée (un worker doit démarrer).
+  # @return [Integer] durée totale, en millisecondes
+  def prechauffer(journal: Rails.logger)
+    debut = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
+    Exemples.tous.each do |ex|
+      params = Exemples.parametres(ex)
+      req = RequeteAnalyse.new(params)
+      analyser(req)
+      @verrou_cache.synchronize do
+        entree = @cache.delete(req.cle)
+        @a_demeure[req.cle] = entree if entree
+      end
+      apport(RequeteAnalyse.new(params.merge("line" => 0), apport: true))
+    rescue StandardError => e
+      journal.warn("préchauffage : #{ex[:titre]} : #{e.class} : #{e.message}")
+    end
+    (Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - debut).tap do |ms|
+      journal.info("préchauffage : #{Exemples.tous.size} exemples en #{ms} ms")
+    end
   end
 
   # Score du poème pour chaque texte candidat mis à la ligne req.ligne.
@@ -134,13 +202,19 @@ class Analyseur
     Thread.current[:atelier_duree_analyse_ms].tap { Thread.current[:atelier_duree_analyse_ms] = nil }.to_i
   end
 
+  # « hit » si la dernière réponse de ce thread venait du cache, « miss »
+  # sinon (en-tête X-Atelier-Cache) ; remis à zéro.
+  def self.prendre_cache
+    Thread.current[:atelier_cache].tap { Thread.current[:atelier_cache] = nil }
+  end
+
   private
 
-  def sous_verrou(duree, &)
+  def sous_verrou(duree, &bloc)
     @verrou.synchronize do
       debut = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
       begin
-        Timeout.timeout(duree, TropLongue, "analyse trop longue : plus de #{duree} s", &)
+        Timeout.timeout(duree, TropLongue, "analyse trop longue : plus de #{duree} s") { tous_les_nombres(&bloc) }
       ensure
         Thread.current[:atelier_duree_analyse_ms] =
           Thread.current[:atelier_duree_analyse_ms].to_i + Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - debut
@@ -148,10 +222,51 @@ class Analyseur
     end
   end
 
+  # Le poème est tapé par son auteur : scansion lit tous ses nombres en
+  # chiffres (« j'en ai 40, », « 5000 », « en 1852 »), et non seulement ceux
+  # qu'elle lit sans risque dans un texte récolté (Scansion::Nombres, règle
+  # 2.1 f). Pour tout le bloc : détection du régime, analyse, variantes.
+  def tous_les_nombres(&) = Scansion.avec_nombres(:tous, &)
+
+  # L'entrée du cache pour req, calculée et gardée si elle n'y est pas. Deux
+  # demandes identiques simultanées peuvent la calculer toutes deux.
+  # @return [Array(Entree, Boolean)] l'entrée, et vrai si elle était en cache
+  def entree_pour(req)
+    cle = req.cle
+    entree = lire_cache(cle)
+    return [ entree, true ] if entree
+
+    entree = sous_verrou(@duree_max) { analyser_sans_verrou(req) }
+    ecrire_cache(cle, entree)
+    [ entree, false ]
+  end
+
+  def lire_cache(cle)
+    @verrou_cache.synchronize do
+      next @a_demeure[cle] if @a_demeure.key?(cle)
+
+      entree = @cache.delete(cle)
+      @cache[cle] = entree if entree # en dernier : la plus récemment demandée
+      entree
+    end
+  end
+
+  def ecrire_cache(cle, entree)
+    return if @cache_max <= 0
+
+    @verrou_cache.synchronize do
+      @cache.delete(cle)
+      @cache[cle] = entree
+      @cache.shift while @cache.size > @cache_max
+    end
+  end
+
   def analyser_sans_verrou(req)
     lines = req.lignes
     verses = vers_de(lines)
-    return { empty: true, verses: [], criteria: [], repetitions: [], rhymes: [], rhythm: [] } if verses.empty?
+    if verses.empty?
+      return Entree.new({ empty: true, verses: [], criteria: [], repetitions: [], rhymes: [], rhythm: [] }, nil, nil, nil, nil, {})
+    end
 
     texts = verses.map(&:last)
     mode = resoudre_mode(req.mode, texts)
@@ -162,7 +277,7 @@ class Analyseur
 
     verse_data, syl_end = construire_vers(poem, verses, lines, lues)
     ajouter_apports(verse_data, result)
-    {
+    reponse = {
       mode: mode,
       requested_mode: req.mode,
       score: result.score,
@@ -173,9 +288,9 @@ class Analyseur
       verses: verse_data,
       repetitions: repetitions_generales(result),
       rhymes: repetitions_positionnelles(result, syl_end),
-      rhythm: motifs_rythmiques(result),
-      focus: apport_du_vers(req.focus, verses, poem, config, result)
+      rhythm: motifs_rythmiques(result)
     }
+    Entree.new(reponse, poem, config, result, verses, {})
   end
 
   # [[indice_de_ligne_dans_l_editeur, texte_sans_espaces_autour], ...] pour
@@ -236,16 +351,14 @@ class Analyseur
   end
 
   # Apport d'un vers : score du poème − score du poème sans lui.
-  def apport_du_vers(focus, verses, poem, config, result)
-    return nil if focus.nil?
-
-    vi = verses.index { |(li, _)| li == focus }
+  def apport_du_vers(ligne, verses, poem, config, result)
+    vi = verses.index { |(li, _)| li == ligne }
     return nil if vi.nil? || poem.size < 2
 
     without = Claudel.score(poem.reject.with_index { |_, i| i == vi }, config: config)
     with_vals = valeurs_criteres(result)
     without_vals = valeurs_criteres(without)
-    { line: focus, delta: result.score - without.score,
+    { line: ligne, delta: result.score - without.score,
       criteria: with_vals.to_h { |k, v| [ k, v - without_vals[k] ] } }
   end
 

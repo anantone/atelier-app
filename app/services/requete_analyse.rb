@@ -32,11 +32,14 @@ class RequeteAnalyse
   REGISTRES = %w[soutenu parle].freeze
 
   # Lettres du français (forme composée, NFC : l'éditeur normalise),
-  # espaces (dont insécables, fine comprise) et ponctuation courante.
+  # chiffres, espaces (dont insécables, fine comprise) et ponctuation courante.
+  # Les chiffres restent dans le vers : scansion lit les nombres en lettres
+  # (Scansion::Nombres) et rattache leurs sons aux chiffres.
   LETTRES = "a-zA-ZàâäæçéèêëîïôöœùûüÿÀÂÄÆÇÉÈÊËÎÏÔÖŒÙÛÜŸ"
+  CHIFFRES = "0-9"
   ESPACES = " \t\u00A0\u202F\u2009"
   PONCTUATION = ".,;:!?…'’‘\"«»“”()\\[\\]/*\\-‐‑–—"
-  HORS_VERS = /[^#{LETTRES}#{ESPACES}#{PONCTUATION}]/o
+  HORS_VERS = /[^#{LETTRES}#{CHIFFRES}#{ESPACES}#{PONCTUATION}]/o
   # Un mot (lettres liées par apostrophes et traits d'union) de plus de
   # MOT_MAX caractères n'existe pas en français et coûte cher à phonétiser
   # (mesuré : 300 voyelles d'affilée ≈ 1,8 s pour un seul vers).
@@ -50,32 +53,42 @@ class RequeteAnalyse
   HORS_LECTURE = /[^#{LETTRES_API}\-|\/ ˈˌ']/o
 
   attr_reader :lignes, :mode, :registre, :calibration, :calibration_importee, :poids,
-              :transcriptions, :focus, :ligne, :candidats
+              :transcriptions, :ligne, :candidats
 
   # @param params [ActionController::Parameters, Hash] corps JSON de la demande
   # @param variantes [Boolean] vrai pour /api/variantes (ligne + candidats exigés)
-  def initialize(params, variantes: false)
+  # @param apport [Boolean] vrai pour /api/apport (ligne exigée)
+  def initialize(params, variantes: false, apport: false)
     params = params.to_unsafe_h if params.respond_to?(:to_unsafe_h)
     @lignes = lire_lignes(params["lines"])
     @mode = choix(params["mode"], MODES, "auto")
     @registre = choix(params["registre"], REGISTRES, "soutenu")
     @calibration = choix(params["calibration"], Analyseur::CALIBRATIONS, "reference")
     if @calibration == "importee"
-      @calibration_importee = CalibrationImportee.depuis_compacte(params["calibration_importee"]).pour_claudel
+      @calibration_importee_brute = params["calibration_importee"]
+      @calibration_importee = CalibrationImportee.depuis_compacte(@calibration_importee_brute).pour_claudel
     end
     @poids = lire_poids(params["weights"])
     @transcriptions = lire_transcriptions(params["transcriptions"])
-    @focus = indice(params["focus"])
-    return unless variantes
+    return unless variantes || apport
 
     @ligne = indice(params["line"]) or raise Invalide, "ligne manquante"
     raise Invalide, "ligne hors du poème" if @ligne >= @lignes.size
+    return unless variantes
 
     @candidats = lire_candidats(params["candidates"])
     return if @candidats.size * [ @lignes.sum(&:length), 1 ].max <= BUDGET_VARIANTES
 
     raise TropGrande, "trop de versions pour un poème de cette longueur : " \
                       "#{[ BUDGET_VARIANTES / [ @lignes.sum(&:length), 1 ].max, 1 ].max} au plus"
+  end
+
+  # Empreinte de tout ce dont dépend l'analyse (pas la ligne ni les
+  # candidats) : clé du cache d'Analyseur.
+  # @return [String]
+  def cle
+    @cle ||= Digest::SHA256.hexdigest(JSON.generate([ @lignes, @mode, @registre, @calibration, @calibration_importee_brute,
+                                                      @poids.sort, @transcriptions.sort ]))
   end
 
   private
@@ -153,7 +166,7 @@ class RequeteAnalyse
     n
   end
 
-  EXPLICATION_VERS = "l'atelier ne lit que le français : lettres, espaces et ponctuation courante"
+  EXPLICATION_VERS = "l'atelier ne lit que le français : lettres, chiffres, espaces et ponctuation courante"
 
   # Chaîne UTF-8 valide, bornée, sans caractère hors de la liste +hors+ ; les
   # tabulations deviennent des espaces (même longueur).
@@ -166,7 +179,7 @@ class RequeteAnalyse
     raise TropGrande, "#{ou} : trop long (#{max} caractères au plus)" if s.length > max
 
     if (c = s[hors])
-      raise Invalide, "#{ou} : #{decrire(c)} n'est pas permis — #{c.match?(/\d/) ? "écrivez les nombres en toutes lettres" : explication}"
+      raise Invalide, "#{ou} : #{decrire(c)} n'est pas permis — #{explication}"
     end
     if hors == HORS_VERS && (mot = s[MOT_TROP_LONG])
       raise Invalide, "#{ou} : mot trop long (« #{mot.truncate(20)} », #{MOT_MAX} caractères au plus)"
@@ -177,7 +190,6 @@ class RequeteAnalyse
 
   # « 🌹 », ou le nom du point de code pour un caractère invisible.
   def decrire(c)
-    return "le chiffre « #{c} »" if c.match?(/\d/)
     return "le caractère « #{c} »" unless c.match?(/[\p{C}\p{Z}\p{M}]/)
 
     format("le caractère invisible U+%04X", c.ord)

@@ -46,12 +46,12 @@ pidfile ENV["PIDFILE"] if ENV["PIDFILE"]
 # charge l'application puis forke : espeak ne doit pas être initialisé avant
 # le fork (son état global serait partagé par copie). Rien ne l'initialise au
 # chargement (phonemizer_ffi l'initialise au premier appel, Analyseur.instance
-# est créé à la demande) ; chaque worker le chauffe ici, après le fork, pour
-# que la première frappe soit rapide.
+# est créé à la demande) ; chaque worker le chauffe ici, après le fork : il
+# analyse les poèmes d'exemple (Analyseur#prechauffer), qui sont ensuite
+# servis depuis son cache, et ses premières analyses ne sont pas 2 à 3 fois
+# plus lentes que les suivantes.
 unless %w[0 1].include?(ENV.fetch("WEB_CONCURRENCY", "1"))
   before_worker_boot do
-    Rails.application.executor.wrap do
-      Analyseur.instance.analyser(RequeteAnalyse.new({ "lines" => [ "Au coin du feu, dans la langueur des rêveries" ] }))
-    end
+    Rails.application.executor.wrap { Analyseur.instance.prechauffer }
   end
 end

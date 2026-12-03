@@ -3,7 +3,9 @@ require "test_helper"
 class AnalyseurTest < ActiveSupport::TestCase
   POEME = [ "Mon enfant, ma sœur,", "Songe à la douceur", "", "D'aller là-bas vivre ensemble !" ].freeze
 
-  def requete(lignes, **autres) = RequeteAnalyse.new({ "lines" => lignes, **autres.transform_keys(&:to_s) })
+  def requete(lignes, apport: false, **autres)
+    RequeteAnalyse.new({ "lines" => lignes, **autres.transform_keys(&:to_s) }, apport: apport)
+  end
 
   # Le pire permis : les mêmes sons des milliers de fois (la recherche de
   # répétitions croît comme le carré des occurrences).
@@ -27,7 +29,7 @@ class AnalyseurTest < ActiveSupport::TestCase
   end
 
   test "analyses simultanées depuis plusieurs threads : mêmes résultats qu'une à une" do
-    analyseur = Analyseur.instance
+    analyseur = Analyseur.new(cache_max: 0) # sinon le cache répondrait
     poemes = [ POEME, [ "Les sanglots longs", "Des violons", "De l'automne" ], [ "Heureux qui, comme Ulysse, a fait un beau voyage," ] ]
     attendus = poemes.map { |p| analyseur.analyser(requete(p)) }
     obtenus = Array.new(24) { |i| Thread.new { [ i % 3, analyseur.analyser(requete(poemes[i % 3])) ] } }.map(&:value)
@@ -44,6 +46,8 @@ class AnalyseurTest < ActiveSupport::TestCase
     [ "traits d'union", ("a-" * 20 + " ") * 7 ],
     [ "majuscules", "ÉTÉ ŒIL ÂME " * 20 ],
     [ "chiffres romains", "XIV MCM LXXX " * 20 ],
+    [ "chiffres", "777 " * 75 ],
+    [ "chiffres collés", "1" * 300 ],
     [ "espaces", "a" + " " * 298 + "b" ],
     [ "mots outils", "le la les de du des à au " * 10 ],
     [ "guillemets et tirets", "— « — » — “ ” ‘ ’ — " * 10 ]
@@ -51,12 +55,35 @@ class AnalyseurTest < ActiveSupport::TestCase
     test "entrée absurde permise : #{nom}" do
       ligne = ligne[0, RequeteAnalyse::CARACTERES_PAR_VERS]
       [ [ ligne ], Array.new(10, ligne) ].each do |lignes|
-        resultat = Analyseur.new(duree_max: 4).analyser(requete(lignes, focus: 0))
+        analyseur = Analyseur.new(duree_max: 4)
+        resultat = analyseur.analyser(requete(lignes))
+        analyseur.apport(requete(lignes, line: 0, apport: true))
         assert resultat[:empty] || resultat[:verses].is_a?(Array)
       rescue Analyseur::TropLongue
         pass
       end
     end
+  end
+
+  test "nombres en chiffres : lus en lettres, sons rattachés aux chiffres, vers inchangé" do
+    vers = "Le soir de mes 41 ans"
+    v = Analyseur.instance.analyser(requete([ vers ]))[:verses].first
+    assert_equal %w[lə swaʁ də me ka ʁɑ̃t e œ̃ nɑ̃], v[:syllables].map { _1[:text] }
+    chiffres = [ vers.index("41"), vers.index("41") + 2 ]
+    assert_equal %w[quarante et un], v[:words].select { [ _1[:from], _1[:to] ] == chiffres }.map { _1[:surface] }
+    # les phones de « quarante et un », n de liaison compris, s'écrivent « 41 » ; le ɑ̃ final, « ans »
+    lettres = v[:syllables][4..8].flat_map { _1[:letters] }
+    assert_equal [ chiffres ] * 8, lettres[0..-2]
+    assert_equal [ vers.index("ans"), vers.index("ans") + 2 ], lettres.last
+  end
+
+  test "nombres : tous lus dans le poème de l'auteur, fin de vers et 4 chiffres compris" do
+    vers = Analyseur.instance.analyser(requete([ "Il a 30 ans, j'en ai 40,", "il a fait 5000 pas", "c'est 1h23" ],
+                                               mode: "contemporain"))[:verses]
+    assert_equal %w[ka ʁɑ̃t], vers[0][:syllables].last(2).map { _1[:text] }
+    assert_includes vers[1][:words].map { _1[:surface] }, "mille"
+    assert_equal %w[une heure vingt-trois], vers[2][:words].last(3).map { _1[:surface] }
+    assert_equal :prudente, Scansion::Nombres.lecture # rien ne reste après l'analyse
   end
 
   test "lectures corrigées absurdes : acceptées, sans erreur" do
@@ -99,5 +126,66 @@ class AnalyseurTest < ActiveSupport::TestCase
     assert_equal({ rimes: 0.5, echos: 1.0, insistances: 0.5, patterns_rythmiques: 1.0 }, poids.(mode: "contemporain"))
     assert_equal({ rimes: 1.0, echos: 0.5, insistances: 0.5, patterns_rythmiques: 1.0 }, poids.(mode: "classique"))
     assert_equal 2.0, poids.(mode: "contemporain", weights: { "rimes" => 2 })[:rimes]
+  end
+
+  test "cache : la même demande ne refait rien, une autre demande si" do
+    analyseur = Analyseur.new
+    premiere = analyseur.analyser(requete(POEME))
+    assert_equal "miss", Analyseur.prendre_cache
+    Analyseur.prendre_duree_ms # remis à zéro
+    assert_same premiere, analyseur.analyser(requete(POEME))
+    assert_equal "hit", Analyseur.prendre_cache
+    assert_equal 0, Analyseur.prendre_duree_ms # rien sous le verrou
+
+    [ { weights: { "rimes" => 2 } }, { calibration: "classique" }, { mode: "contemporain" }, { registre: "parle" },
+      { transcriptions: { POEME.first => "mɔ̃-nɑ̃-fɑ̃-ma-sœʁ" } } ].each do |autre|
+      analyseur.analyser(requete(POEME, **autre))
+      assert_equal "miss", Analyseur.prendre_cache, autre.inspect
+    end
+    analyseur.analyser(requete(POEME + [ "Aimer à loisir" ]))
+    assert_equal "miss", Analyseur.prendre_cache
+  end
+
+  test "cache borné : la demande la moins récente sort d'abord" do
+    analyseur = Analyseur.new(cache_max: 2)
+    a, b, c = [ "Le ciel est bleu" ], [ "La mer est grise" ], [ "Le vent est doux" ]
+    [ a, b, a, c ].each { analyseur.analyser(requete(_1)) } # b est la moins récente
+    analyseur.analyser(requete(a))
+    assert_equal "hit", Analyseur.prendre_cache
+    analyseur.analyser(requete(b))
+    assert_equal "miss", Analyseur.prendre_cache
+  end
+
+  test "apport d'un vers : score du poème moins score du poème sans lui, calculé une fois" do
+    analyseur = Analyseur.new
+    res = analyseur.analyser(requete(POEME, calibration: "classique"))
+    apport = analyseur.apport(requete(POEME, calibration: "classique", line: 3, apport: true))
+    assert_equal "miss", Analyseur.prendre_cache
+
+    cal = Claudel::Calibration.charger(File.join(Gem.loaded_specs.fetch("claudel").full_gem_path, "data/calibration_classique.json"))
+    vers = POEME.reject(&:empty?)
+    poeme = Claudel.analyser(vers, mode: res[:mode])
+    sans = Claudel.score(poeme.first(2), config: { calibration: cal })
+    assert_equal 3, apport[:line]
+    assert_in_delta res[:score] - sans.score, apport[:delta], 1e-9
+    assert_equal res[:criteria].map { _1[:key] }.sort, apport[:criteria].keys.sort
+
+    assert_same apport, analyseur.apport(requete(POEME, calibration: "classique", line: 3, apport: true))
+    assert_equal "hit", Analyseur.prendre_cache
+    assert_nil analyseur.apport(requete(POEME, calibration: "classique", line: 2, apport: true)) # ligne vide
+    assert_nil analyseur.apport(requete([ "Le ciel est bleu" ], line: 0, apport: true)) # un seul vers
+  end
+
+  test "préchauffage : chaque exemple en cache, à demeure, tel que l'éditeur le demande" do
+    analyseur = Analyseur.new(cache_max: 1)
+    journal = Logger.new(StringIO.new)
+    assert_operator analyseur.prechauffer(journal: journal), :>, 0
+    [ [ "Le ciel est bleu" ], [ "La mer est grise" ] ].each { analyseur.analyser(requete(_1)) }
+    Exemples.tous.each do |ex|
+      analyseur.analyser(RequeteAnalyse.new(Exemples.parametres(ex)))
+      assert_equal "hit", Analyseur.prendre_cache, ex[:titre]
+      analyseur.apport(RequeteAnalyse.new(Exemples.parametres(ex).merge("line" => 0), apport: true))
+      assert_equal "hit", Analyseur.prendre_cache, ex[:titre]
+    end
   end
 end
