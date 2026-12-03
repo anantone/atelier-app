@@ -59,6 +59,6 @@ end
 # Versions publiées : celles de l'image Docker et de la CI. En développement,
 # Gemfile.local les remplace par les copies de travail (../gems).
 unless @gems_locaux
-  gem "scansion", "~> 4.2"
-  gem "claudel", "~> 0.5"
+  gem "scansion", "~> 4.4"
+  gem "claudel", "~> 0.6"
 end

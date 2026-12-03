@@ -148,7 +148,7 @@ button.aide:hover, button.aide[aria-expanded="true"] { color: var(--accent); bor
 /* ---- settings ---- */
 #settings-view, #corpus-view { flex: 1; overflow: auto; }
 body.corpus #corpus-link { border-color: var(--accent); color: var(--accent); }
-button.poeme-titre { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+button.poeme-titre { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font: 600 15px var(--serif); color: var(--ink); cursor: pointer;
   text-decoration: underline dotted var(--muted); text-decoration-thickness: 1px; text-underline-offset: 4px; }
 button.poeme-titre.vide { font-style: italic; font-weight: 400; color: var(--muted); }
@@ -253,7 +253,13 @@ button.poeme-titre:hover, button.poeme-titre:focus-visible { text-decoration-sty
 @media (min-width: 901px) {
   .bar, .controls { flex-wrap: nowrap; }
   .bar > * { flex-shrink: 0; }
-  .bar > .frame { flex-shrink: 1; }
+  .bar > .frame { flex-shrink: 100; }
+  /* un titre long prend la place libre et pousse Nouveau…Exporter vers la
+     droite ; le résumé du cadre se réduit d'abord (jusqu'à 12em), puis le
+     titre se coupe */
+  .bar > #file-controls { flex-shrink: 1; min-width: 0; }
+  #file-controls > * { flex-shrink: 0; }
+  #file-controls > .poeme-titre { flex-shrink: 1; min-width: 6em; }
 }
 
 /* pages À propos et Confidentialité */

@@ -16,7 +16,6 @@
   auteur: Pierre de Ronsard
   calibration: classique
   source: Odes, I, 17 (« À Cassandre »), 1550 ; orthographe modernisée
-  mode: classique
   texte: |
     Mignonne, allons voir si la rose
     Qui ce matin avait déclose
@@ -44,8 +43,6 @@
   auteur: Charles Baudelaire
   calibration: classique
   source: Les Fleurs du mal, 1857
-  # mètre classique (5 + 5 + 7) : diérèses (mysté-ri-eux) et e comptés
-  mode: classique
   texte: |
     Mon enfant, ma sœur,
     Songe à la douceur
@@ -99,7 +96,6 @@
   auteur: Paul Verlaine
   calibration: classique
   source: Poèmes saturniens, 1866
-  mode: classique
   texte: |
     Les sanglots longs
     Des violons
