@@ -128,16 +128,29 @@
     <div class="settings-wrap">
       <div class="settings-top">
         <a class="btn" href="#">← Retour à l'éditeur</a>
-        <h2>Réglages de l'analyse</h2>
-        <p class="muted">Le cadre fixé ici vaut pour tous les scores de l'éditeur : poème, vers et versions.
-          Les réglages sont gardés dans ce navigateur.</p>
+        <h2>Réglages</h2>
         <p class="muted small">Votre poème, ses versions et ses lectures corrigées restent dans ce navigateur :
           le serveur les analyse sans les garder, et l'atelier ne pose aucun cookie
           (<a href="<%= confidentialite_path %>">confidentialité</a>).</p>
+        <%# deux onglets : ce qui fait le score, ce que l'éditeur montre
+            (editeur.js : montrerOnglet ; classe .onglet, pas .tab, pris par le panneau latéral) %>
+        <div class="onglets" role="tablist" aria-label="Réglages">
+          <button type="button" class="onglet" role="tab" id="onglet-analyse" data-onglet="analyse"
+                  aria-controls="reglages-analyse" aria-selected="true">Analyse</button>
+          <button type="button" class="onglet" role="tab" id="onglet-affichage" data-onglet="affichage"
+                  aria-controls="reglages-affichage" aria-selected="false" tabindex="-1">Affichage</button>
+        </div>
       </div>
 
+      <div id="reglages-analyse" role="tabpanel" aria-labelledby="onglet-analyse">
+      <p class="muted intro-onglet">Le cadre fixé ici vaut pour tous les scores de l'éditeur : poème, vers et versions.
+        Les réglages sont gardés dans ce navigateur.</p>
       <div class="settings-grid">
-        <section class="card">
+        <section class="card wide" id="preview-card">
+          <h3>Le poème dans ce cadre</h3>
+          <div id="preview"></div>
+        </section>
+        <section class="card card-regime">
           <h3>Régime métrique</h3>
           <p class="muted small">Décide du compte des syllabes (e caducs, diérèses) et des groupes.</p>
           <div class="choices" id="mode-choices">
@@ -157,7 +170,7 @@
           </div>
         </section>
 
-        <section class="card">
+        <section class="card card-calibration">
           <h3>Calibration de référence</h3>
           <p class="muted small">Avec une calibration, chaque critère est centré-réduit sur un corpus :
             le score se lit en écarts-types (σ), 0 = poème moyen du corpus, et chaque critère en rang
@@ -175,7 +188,7 @@
           </div>
         </section>
 
-        <section class="card">
+        <section class="card card-poids">
           <h3>Poids des critères</h3>
           <p class="muted small">Le score est la moyenne pondérée des critères (Σ poids·valeur / Σ poids) : seul le rapport entre les poids compte.</p>
           <p id="weights-defaut" class="muted small"></p>
@@ -183,8 +196,15 @@
           <button id="weights-reset" type="button" class="link">valeurs par défaut (selon le régime)</button>
         </section>
 
-        <section class="card">
-          <h3>Affichage</h3>
+      </div>
+      </div>
+
+      <div id="reglages-affichage" role="tabpanel" aria-labelledby="onglet-affichage" hidden>
+      <p class="muted intro-onglet">Ce que l'éditeur montre du poème. Rien ici ne change le score.
+        Les réglages sont gardés dans ce navigateur.</p>
+      <div class="affichage-wrap">
+        <section class="card card-affichage">
+          <h3>Marques sur le poème</h3>
           <p class="muted small">Ce que l'éditeur marque sur le texte et la ligne phonétique.</p>
           <div class="layers" id="layers">
             <label><input type="checkbox" data-layer="voyelle"> assonances <span class="muted small">(couleur des voyelles répétées)</span></label>
@@ -195,13 +215,9 @@
             <label><input type="checkbox" data-layer="ipa"> ligne phonétique</label>
           </div>
           <label class="range">répétitions colorées
-            <input type="range" id="topk" min="3" max="12"><output id="topk-out"></output></label>
+            <input type="range" id="topk" min="3" max="16"><output id="topk-out"></output></label>
         </section>
-
-        <section class="card wide" id="preview-card">
-          <h3>Le poème dans ce cadre</h3>
-          <div id="preview"></div>
-        </section>
+      </div>
       </div>
     </div>
   </section>

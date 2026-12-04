@@ -10,7 +10,8 @@ import { exporterTravail, lireTravail, rapportTexte } from './travail.js'
 // ---------------------------------------------------------------------------
 
 const PALETTE = ['#d1495b', '#2e86ab', '#e09f3e', '#3a9d5d', '#8e5ac8', '#d16ba5',
-  '#1b998b', '#c2662d', '#5c7cfa', '#8d6748', '#6a994e', '#b5179e']
+  '#1b998b', '#c2662d', '#5c7cfa', '#8d6748', '#6a994e', '#b5179e',
+  '#7209b7', '#a39a1b', '#264653', '#9a031e'] // 16 : maximum de « répétitions colorées »
 
 const store = {
   get (key, fallback) {
@@ -27,7 +28,7 @@ const settings = Object.assign({
   calibration: 'reference',
   weights: null, // null : poids par défaut de claudel, selon le régime du poème
   layers: { voyelle: true, consonne: true, syllabe: true, rimes: true, rythme: true, ipa: true },
-  topk: 8,
+  topk: 12,
   tab: 'sons'
 }, store.get('settings', {}))
 const saveSettings = () => store.set('settings', settings)
@@ -1487,6 +1488,34 @@ function frameChanged (delay = 0) {
 
 // #reglages : réglages ; le reste : l'éditeur (la page Corpus viendra avec
 // les comptes)
+// Réglages en deux onglets : Analyse (ce qui fait le score) et Affichage (ce
+// que l'éditeur montre). L'onglet choisi reste jusqu'au rechargement.
+let ongletReglages = 'analyse'
+
+function montrerOnglet (nom, focus = false) {
+  ongletReglages = nom
+  for (const b of document.querySelectorAll('.onglet')) {
+    const actif = b.dataset.onglet === nom
+    b.setAttribute('aria-selected', String(actif))
+    b.tabIndex = actif ? 0 : -1
+    $('#' + b.getAttribute('aria-controls')).hidden = !actif
+    if (actif && focus) b.focus()
+  }
+}
+
+function initOnglets () {
+  const noms = [...document.querySelectorAll('.onglet')].map(b => b.dataset.onglet)
+  for (const b of document.querySelectorAll('.onglet')) {
+    b.addEventListener('click', () => montrerOnglet(b.dataset.onglet))
+    b.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+      e.preventDefault()
+      const i = noms.indexOf(ongletReglages) + (e.key === 'ArrowRight' ? 1 : -1)
+      montrerOnglet(noms[(i + noms.length) % noms.length], true)
+    })
+  }
+}
+
 function route () {
   const onSettings = location.hash === '#reglages'
   $('#editor-view').hidden = onSettings
@@ -1551,6 +1580,7 @@ function initSeparateur () {
 function initControls () {
   initSeparateur()
   initNouveauVers()
+  initOnglets()
   $('#vues').addEventListener('click', e => {
     const b = e.target.closest('[data-vue]')
     if (b) montrerVue(b.dataset.vue === 'analyse')

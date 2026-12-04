@@ -176,6 +176,28 @@ button.poeme-titre:hover, button.poeme-titre:focus-visible { text-decoration-sty
 .settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
 .card.wide { grid-column: 1 / -1; }
+@media (min-width: 901px) {
+  .settings-grid { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto 1fr; align-items: start;
+    grid-template-areas: "apercu apercu" "regime calibration" "poids calibration"; }
+  /* aperçu sur toute la largeur : les critères sur deux colonnes */
+  #preview { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
+  #preview .preview-score { grid-column: 1 / -1; }
+  .card-regime { grid-area: regime; }
+  .card-calibration { grid-area: calibration; }
+  .card-poids { grid-area: poids; }
+  #preview-card { grid-area: apercu; }
+}
+/* onglets des réglages : Analyse (le score) / Affichage (l'éditeur) */
+.onglets { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 0 0 14px; }
+button.onglet { background: none; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0;
+  margin-bottom: -1px; padding: 6px 16px; font: 600 15px var(--sans); color: var(--muted); }
+button.onglet:hover { color: var(--ink); border-color: transparent; }
+button.onglet[aria-selected="true"] { background: var(--bg); border-color: var(--line); color: var(--ink); }
+.intro-onglet { margin: 0 0 14px; }
+.affichage-wrap { max-width: 520px; }
+/* « Le poème dans ce cadre » : un résultat, pas un réglage ; ombré pour se
+   distinguer des cartes qu'on modifie */
+#preview-card { background: color-mix(in srgb, var(--accent) 6%, var(--bg)); border-color: color-mix(in srgb, var(--accent) 18%, var(--line)); }
 .card h3 { margin: 0 0 2px; font: 600 16px var(--serif); }
 .card > p { margin: 0 0 10px; }
 .choices { display: flex; flex-direction: column; gap: 6px; }
@@ -188,8 +210,12 @@ button.poeme-titre:hover, button.poeme-titre:focus-visible { text-decoration-sty
 .weight output { text-align: right; font-variant-numeric: tabular-nums; }
 .layers { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
 .range { display: flex; gap: 8px; align-items: center; }
-#preview .preview-score { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 6px; }
-#preview .crit { max-width: 520px; }
+#preview .preview-score { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; margin-bottom: 4px; font-size: 13px; }
+#preview .crit { max-width: 520px; font-size: 12px; padding: 3px 0; }
+#preview .crit .wt { font-size: 12px; }
+#preview .score { font-size: 24px; }
+#preview-card { padding-top: 10px; padding-bottom: 10px; }
+#preview-card h3 { font-size: 14px; }
 
 /* ---- editor ---- */
 .cm-editor { background: transparent; font-size: 21px; }
