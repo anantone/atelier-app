@@ -901,10 +901,27 @@ function partDuVers (v) {
   return `<span title="${esc(titreApport(v, tot))}">part <b>${part} %</b></span>`
 }
 
+// ↑/↓ de « Vers courant » (petit écran) : le vers analysé avant ou après le
+// curseur ; le curseur s'y place, renderLine suit (updateListener)
+function versVoisin (sens) {
+  if (!analysis) return null
+  const ln = cursorLine()
+  const vers = sens < 0 ? analysis.verses.filter(x => x.line < ln).at(-1) : analysis.verses.find(x => x.line > ln)
+  return vers ? vers.line : null
+}
+
+function allerAuVers (sens) {
+  const ln = versVoisin(sens)
+  if (ln == null || ln >= view.state.doc.lines) return
+  view.dispatch({ selection: { anchor: view.state.doc.line(ln + 1).from } })
+}
+
 function renderLine () {
   const info = $('#line-info'); const vbox = $('#variants'); const title = $('#line-title')
   const lineNo = cursorLine()
   const v = analysis && analysis.verses.find(x => x.line === lineNo)
+  $('#vers-precedent').disabled = versVoisin(-1) == null
+  $('#vers-suivant').disabled = versVoisin(1) == null
   const cal = analysis && analysis.calibrated
   if (!v) {
     title.textContent = 'Vers courant'
@@ -1788,6 +1805,8 @@ function initControls () {
   })
 
   $('#texte-seul').addEventListener('click', basculerTexteSeul)
+  $('#vers-precedent').addEventListener('click', () => allerAuVers(-1))
+  $('#vers-suivant').addEventListener('click', () => allerAuVers(1))
 
   // ---- lecture corrigée ----
   // « ? » en haut de l'éditeur : l'aide est dans le title (survol) ; un clic

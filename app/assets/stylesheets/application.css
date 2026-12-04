@@ -118,7 +118,11 @@ button.aide:hover, button.aide[aria-expanded="true"] { color: var(--accent); bor
 #line-info .stats b { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 500; }
 #line-info .warn { color: var(--neg); }
 /* vers courant cité : seulement quand le poème et l'analyse ne sont pas côte à côte */
-.vers-cite { display: none; }
+.vers-cite, .vers-nav { display: none; }
+.vers-entete { display: flex; align-items: center; gap: 8px; }
+.vers-nav { margin-left: auto; gap: 4px; }
+.vers-nav button { min-width: 36px; padding: 2px 8px; font-size: 16px; line-height: 1.2; }
+.vers-nav button:disabled { opacity: .35; cursor: default; }
 .try { display: flex; gap: 6px; }
 .try input { flex: 1; min-width: 0; font: 16px var(--serif); padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
 .try input:focus { outline: none; border-color: var(--accent); }
@@ -292,6 +296,7 @@ button.onglet[aria-selected="true"] { background: var(--bg); border-color: var(-
   .vues button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
   .vue-score { font-variant-numeric: tabular-nums; color: var(--muted); }
   body.settings .vues, body.texte-seul .vues { display: none; }
+  .vers-nav { display: flex; }
   .vers-cite { display: block; margin: 4px 0 6px; padding-left: 10px; border-left: 3px solid var(--line); font: 17px/1.4 var(--serif); color: var(--ink); }
 }
 

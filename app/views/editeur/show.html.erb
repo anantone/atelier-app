@@ -76,7 +76,14 @@
 
       <section class="panel workbench" id="line-panel">
         <div class="wb-head">
-          <div class="eyebrow" id="line-title">Vers courant</div>
+          <div class="vers-entete">
+            <div class="eyebrow" id="line-title">Vers courant</div>
+            <%# petit écran seulement : passer d'un vers à l'autre sans revenir au poème (editeur.js : allerAuVers) %>
+            <span class="vers-nav">
+              <button id="vers-precedent" type="button" title="Vers précédent" aria-label="Vers précédent">↑</button>
+              <button id="vers-suivant" type="button" title="Vers suivant" aria-label="Vers suivant">↓</button>
+            </span>
+          </div>
           <div id="line-info" class="muted small">Placez le curseur sur un vers.</div>
         </div>
         <form id="try-form" class="try" autocomplete="off">
