@@ -23,6 +23,10 @@ class Api::BaseController < ApplicationController
   rescue_from Analyseur::TropLongue do
     render json: { error: "analyse trop longue : raccourcissez le poème ou ses répétitions" }, status: :service_unavailable
   end
+  # Poème que claudel ne sait pas lire (mots soudés…) : il dit pourquoi.
+  rescue_from Claudel::HorsDePortee do |e|
+    render json: { error: e.message }, status: :unprocessable_content
+  end
   rescue_from ActionDispatch::Http::Parameters::ParseError do
     render json: { error: "JSON mal formé" }, status: :bad_request
   end

@@ -8,8 +8,9 @@ class AnalyseurTest < ActiveSupport::TestCase
   end
 
   # Le pire permis : les mêmes sons des milliers de fois (la recherche de
-  # répétitions croît comme le carré des occurrences).
-  PATHOLOGIQUE = Array.new(40) { ([ "a" * 40 ] * 7).join(" ") }.freeze
+  # répétitions croît comme le carré des occurrences). Mots de 12 lettres :
+  # au-delà de 16, claudel refuserait des mots soudés (Claudel::HorsDePortee).
+  PATHOLOGIQUE = Array.new(40) { ([ "a" * 12 ] * 20).join(" ") }.freeze
 
   test "une analyse trop longue est interrompue, et l'analyseur reste juste après" do
     analyseur = Analyseur.new(duree_max: 0.3)
@@ -37,7 +38,8 @@ class AnalyseurTest < ActiveSupport::TestCase
   end
 
   # Entrées permises mais absurdes : jamais d'exception autre que
-  # TropLongue, jamais au-delà de la durée permise.
+  # TropLongue ou un refus de claudel (HorsDePortee : mots soudés), jamais
+  # au-delà de la durée permise.
   [
     [ "ponctuation seule", ".,;:!?…'’«»()[]/*-— " * 5 ],
     [ "consonnes", ("bcdfghjklmnpqrstvwxz" * 2 + " ") * 7 ],
@@ -59,7 +61,7 @@ class AnalyseurTest < ActiveSupport::TestCase
         resultat = analyseur.analyser(requete(lignes))
         analyseur.apport(requete(lignes, line: 0, apport: true))
         assert resultat[:empty] || resultat[:verses].is_a?(Array)
-      rescue Analyseur::TropLongue
+      rescue Analyseur::TropLongue, Claudel::HorsDePortee
         pass
       end
     end

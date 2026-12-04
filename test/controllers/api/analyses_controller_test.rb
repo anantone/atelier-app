@@ -33,6 +33,13 @@ class Api::AnalysesControllerTest < ActionDispatch::IntegrationTest
     assert response.parsed_body["empty"]
   end
 
+  test "poème hors de portée : mots soudés, refusé avec la raison" do
+    post api_analyse_path, params: { lines: [ "Dormirdanstonlitlongtemps jenrêvedepuisdesnuitsentières",
+                                                "Depuisquelquetempsjenrêve depuislanuitdestempsanciens" ] }, as: :json
+    assert_response :unprocessable_content
+    assert_match "mots soudés", response.parsed_body["error"]
+  end
+
   test "versions d'un vers" do
     post api_variantes_path, params: { lines: POEME, line: 1, candidates: [ "Songe à la douceur", "Pense à la douceur" ] },
                              as: :json
@@ -74,7 +81,7 @@ class Api::AnalysesControllerTest < ActionDispatch::IntegrationTest
   test "analyse trop longue : 503" do
     ordinaire = Analyseur.instance
     Analyseur.instance_variable_set(:@instance, Analyseur.new(duree_max: 0.2))
-    post api_analyse_path, params: { lines: Array.new(40) { ([ "a" * 40 ] * 7).join(" ") } }, as: :json
+    post api_analyse_path, params: { lines: Array.new(40) { ([ "a" * 12 ] * 20).join(" ") } }, as: :json # mots de 12 lettres : pas soudés
     assert_response :service_unavailable
   ensure
     Analyseur.instance_variable_set(:@instance, ordinaire)

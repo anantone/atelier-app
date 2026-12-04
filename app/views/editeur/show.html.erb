@@ -84,8 +84,8 @@
           <button type="submit" title="Ajouter cette version sans toucher au poème">Ajouter</button>
         </form>
         <div class="wb-hint small muted">
-          <button id="keep-variant" type="button" class="link" title="Mettre de côté le vers tel qu’il est écrit, sans toucher au poème (Alt+Entrée)">garder cette version</button> (Alt+Entrée) ·
-          Alt+↑/↓ fait défiler les versions dans le poème
+          <button id="keep-variant" type="button" class="link" title="Mettre de côté le vers tel qu’il est écrit, sans toucher au poème (Alt+Entrée)">garder cette version</button><span class="raccourci"> (Alt+Entrée) ·
+          Alt+↑/↓ fait défiler les versions dans le poème</span>
         </div>
         <div id="variants"></div>
       </section>
@@ -100,6 +100,13 @@
       </section>
     </aside>
   </main>
+
+  <%# petits écrans (≤ 900px) : le poème ou l'analyse, l'un à la fois ; caché
+      ailleurs par la CSS (editeur.js : montrerVue) %>
+  <nav class="vues" id="vues" aria-label="Vue">
+    <button type="button" data-vue="poeme" aria-pressed="true">Poème</button>
+    <button type="button" data-vue="analyse" aria-pressed="false">Analyse <span id="vue-score" class="vue-score"></span></button>
+  </nav>
 
   <%# avertissement avant de remplacer ou de quitter un poème (editeur.js : demander) %>
   <dialog id="avertissement" aria-labelledby="avert-titre">

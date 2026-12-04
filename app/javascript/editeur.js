@@ -1,4 +1,4 @@
-import { EditorState, StateField, StateEffect } from '@codemirror/state'
+import { EditorState, StateField, StateEffect, Transaction } from '@codemirror/state'
 import {
   EditorView, Decoration, keymap, layer, drawSelection, highlightActiveLine, placeholder, gutter, GutterMarker
 } from '@codemirror/view'
@@ -238,7 +238,7 @@ function fermerLecture (appliquer, { rendreLeFocus = true } = {}) {
   edition = null
   redessinerIpa()
   if (appliquer && valeur !== initiale) imposerLecture(texte, valeur)
-  if (rendreLeFocus) view.focus()
+  if (rendreLeFocus) rendreFocus()
 }
 
 // Icônes en SVG : les caractères ✎ et ↺ sont trop fins dans la plupart des
@@ -399,8 +399,11 @@ function renderIpa (vi) {
     }
   })
   const meta = document.createElement('span'); meta.className = 'meta'
-  meta.textContent = `${v.count} syll. · ${v.signature.join('+') || '—'} · rég. ${v.regularity}`
-  if (v.avertissements.length) { meta.classList.add('warn'); meta.title = v.avertissements.join('\n'); meta.textContent += ' ⚠' }
+  // sur un téléphone, seul le compte reste (CSS : .meta-suite)
+  const suite = document.createElement('span'); suite.className = 'meta-suite'
+  suite.textContent = ` · ${v.signature.join('+') || '—'} · rég. ${v.regularity}`
+  meta.append(`${v.count} syll.`, suite)
+  if (v.avertissements.length) { meta.classList.add('warn'); meta.title = v.avertissements.join('\n'); meta.append(' ⚠') }
   const editer = document.createElement('button')
   editer.type = 'button'; editer.className = 'editer-lecture' + (v.impose ? ' impose' : ''); editer.innerHTML = icone('crayon')
   editer.dataset.lecture = vi
@@ -639,6 +642,7 @@ async function runAnalysis () {
     variantScores = vres ? { line: lineNo, results: vres } : null
     apports = new Map()
     view.dispatch({ effects: refreshDecos.of(null) })
+    if (mesureColonne === 'texte' && analysis) { mesureColonne = 'analyse'; mesurerColonne() }
     renderSidebar()
     setStatus(analysis ? `${analysis.verses.length} vers · régime ${analysis.mode} · ${Math.round(performance.now() - t0)} ms` : '')
     chargerApport(cursorLine())
@@ -780,8 +784,9 @@ function renderScore () {
       ? 'Mémoriser le score actuel à la place de l’ancien : la suite se compare à lui'
       : 'Mémorise le score actuel du poème : vos modifications et les versions d’un vers se comparent ensuite à lui'
   $('#baseline-clear').hidden = !baseline
-  if (!analysis) { scoreEl.textContent = '—'; sub.textContent = ''; crit.innerHTML = ''; return }
+  if (!analysis) { scoreEl.textContent = '—'; sub.textContent = ''; crit.innerHTML = ''; $('#vue-score').textContent = ''; return }
   const cal = analysis.calibrated
+  $('#vue-score').textContent = fmtScore(analysis.score, cal) + (cal ? ' σ' : '')
   const comparable = baselineComparable()
   scoreEl.innerHTML = fmtScore(analysis.score, cal) + (cal ? '<span class="muted" style="font-size:16px"> σ</span>' : '')
   sub.innerHTML = (cal ? `σ vs corpus ${esc(calLabel(settings.calibration))}` : 'densité brute (sans calibration)') +
@@ -1072,7 +1077,7 @@ function useVariant (text) {
   const list = variants.get(lineNo) || []
   if (!list.includes(current) && current.trim()) { list.push(current); variants.set(lineNo, list); saveVariants() } // never lose the replaced version
   view.dispatch({ changes: { from: line.from, to: line.to, insert: text }, selection: { anchor: line.from + text.length } })
-  view.focus()
+  rendreFocus()
 }
 
 // Alt+↑/↓: put the previous/next kept version of the current line in the poem.
@@ -1166,8 +1171,15 @@ const view = new EditorView({
           normaliserNFC(update.state) // corrige au tour suivant ; l'analyse est retardée
           remapVariants(update)
           store.set('doc', update.state.doc.toString())
-          scheduleAnalysis()
+          if (!ligneVideSeule) scheduleAnalysis()
         }
+        // Annuler un vers tapé sur la ligne ouverte la laisse vide : elle
+        // redevient une ligne ouverte (elle part quand on la quitte)
+        if (update.docChanged && update.transactions.some(tr => tr.isUserEvent('undo')) &&
+            update.state.doc.lines > 1 && update.state.doc.line(update.state.doc.lines).text === '' &&
+            update.startState.doc.line(update.startState.doc.lines).text !== '') ligneOuverte = true
+        if (ligneOuverte && (update.selectionSet || update.docChanged)) suivreLigneOuverte(update.state)
+        if (update.selectionSet || update.docChanged || update.focusChanged) majNouveauVers(update.state)
         if (update.selectionSet || update.docChanged) {
           const ln = update.state.doc.lineAt(update.state.selection.main.head).number - 1
           if (ln !== lastCursorLine) {
@@ -1203,6 +1215,168 @@ function appliquerTexteSeul () {
   b.title = texteSeul ? 'Revenir à l’analyse (Alt+T)' : 'Voir le poème seul, sans marques ni analyse (Alt+T)'
 }
 
+// ---- écrans tactiles et petits écrans -----------------------------------
+
+// Sur un écran tactile, donner le focus au poème après un clic ailleurs
+// (exemple, version, dialogue…) ouvrirait le clavier : on le laisse.
+const ecranTactile = window.matchMedia('(pointer: coarse)')
+function rendreFocus () { if (!ecranTactile.matches) view.focus() }
+
+// Jusqu'à 900px de large, le poème et l'analyse ne tiennent pas côte à côte :
+// la barre #vues montre l'un ou l'autre (CSS : body.vue-analyse). Au-delà,
+// la classe est sans effet. Pas gardé : on revient toujours au poème.
+function montrerVue (analyse) {
+  document.body.classList.toggle('vue-analyse', analyse)
+  for (const b of document.querySelectorAll('#vues button')) {
+    b.setAttribute('aria-pressed', String((b.dataset.vue === 'analyse') === analyse))
+  }
+  if (!analyse) {
+    // l'éditeur était masqué : CodeMirror remesure, et le vers courant revient en vue
+    view.requestMeasure()
+    view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head, { y: 'center' }) })
+  }
+}
+
+// ---- largeur de la colonne du poème (au-delà de 900px) -------------------
+
+// Un poème chargé (exemple, fichier ouvert) ne reste pas collé à gauche d'une
+// colonne de 820px : la colonne (#editor, centrée) prend la largeur de son
+// plus long vers, mesurée au canevas dans la police du poème, ou de sa plus
+// longue ligne phonétique si elle est plus large, plus gouttières et marges.
+// Calculée au chargement seulement : rien ne bouge pendant la frappe (un vers
+// devenu trop long passe à la ligne). Un poème qu'on écrit (Nouveau) garde
+// la colonne de 820px. Gardée dans ce navigateur (colonnePoeme) et avec le
+// poème mis de côté. CSS : --largeur-poeme dans le bloc min-width: 901px.
+const LARGEUR_POEME = { min: 460, max: 820 }
+const canevas = document.createElement('canvas').getContext('2d')
+let largeurPoeme = store.get('colonnePoeme', null) // null : 820px
+// Mesure à faire : 'texte' au chargement, puis 'analyse' (la ligne
+// phonétique n'existe qu'avec la première analyse du poème chargé)
+let mesureColonne = null
+
+function poserColonne (largeur) {
+  largeurPoeme = largeur
+  store.set('colonnePoeme', largeur)
+  const editeur = $('#editor')
+  if (largeur) editeur.style.setProperty('--largeur-poeme', largeur + 'px')
+  else editeur.style.removeProperty('--largeur-poeme')
+}
+
+// Plus longue ligne phonétique de l'analyse, construite hors écran.
+function largeurPhonetique () {
+  if (!analysis || !settings.layers.ipa) return 0
+  const boite = document.createElement('div')
+  Object.assign(boite.style, { position: 'absolute', left: '-10000px', top: '0', visibility: 'hidden' })
+  document.body.append(boite)
+  analysis.verses.forEach((_v, vi) => {
+    const el = renderIpa(vi)
+    Object.assign(el.style, { position: 'static', width: 'max-content' })
+    boite.append(el)
+  })
+  let max = 0
+  for (const el of boite.children) max = Math.max(max, el.getBoundingClientRect().width)
+  boite.remove()
+  return max
+}
+
+// Fait la mesure en attente, si l'éditeur est visible en largeur de bureau
+// (sinon elle attend : réglages, vue Analyse, petit écran).
+function mesurerColonne () {
+  if (!mesureColonne || window.innerWidth <= 900 || !view.contentDOM.clientWidth) return
+  const contenu = view.contentDOM
+  const st = getComputedStyle(contenu)
+  canevas.font = `${st.fontSize} ${st.fontFamily}`
+  let plusLong = 0
+  for (const ligne of view.state.doc.iterLines()) plusLong = Math.max(plusLong, canevas.measureText(ligne).width)
+  // marques de groupes (|, ‖) ajoutées au texte : une marge, pas un compte
+  const texte = plusLong * 1.05 + 2 * parseFloat(st.fontSize)
+  // la ligne phonétique est posée à 2px du bord, sur la largeur moins 4px
+  const phonetique = mesureColonne === 'analyse' ? largeurPhonetique() + 8 : 0
+  const autour = $('#editor').getBoundingClientRect().width - contenu.clientWidth
+  poserColonne(Math.round(Math.min(LARGEUR_POEME.max, Math.max(LARGEUR_POEME.min, Math.max(texte, phonetique) + autour))))
+  if (mesureColonne === 'analyse') mesureColonne = null
+}
+
+// ---- nouveau vers d'un clic sous le poème --------------------------------
+
+// Un clic sous le dernier vers (zone .nouveau-vers, ou plus bas dans le
+// panneau) ouvre une ligne vide à la fin du poème, curseur dessus, au lieu
+// d'avoir à se placer en fin de dernier vers et taper Entrée. Seulement si
+// c'est utile (nouveauVersUtile) : pas sous une ligne vide, ni quand le
+// curseur est déjà au bout du dernier vers (Entrée suffit). Laissée vide
+// (curseur ailleurs, éditeur quitté), elle disparaît. Ouvrir ou retirer
+// cette ligne ne compte pas comme une modification et ne relance pas
+// l'analyse (ligneVideSeule).
+let ligneOuverte = false // la dernière ligne est la ligne vide ouverte ainsi
+let ligneVideSeule = false // vrai pendant l'ajout ou le retrait de cette ligne
+let zoneNouveauVers = null
+
+function nouveauVersUtile (state = view.state) {
+  const doc = state.doc
+  if (doc.line(doc.lines).text.trim() === '') return false
+  const sel = state.selection.main
+  return !(view.hasFocus && sel.empty && sel.head === doc.length)
+}
+
+// la zone n'est proposée (survol, curseur texte) que si un clic y sert
+function majNouveauVers (state) {
+  zoneNouveauVers?.classList.toggle('inutile', !nouveauVersUtile(state))
+}
+
+function changerSansAnalyse (spec) {
+  chargement = true; ligneVideSeule = true
+  // hors de l'historique : Annuler ne rouvre pas une ligne vide
+  try { view.dispatch({ ...spec, annotations: Transaction.addToHistory.of(false) }) } finally { chargement = false; ligneVideSeule = false }
+}
+
+function ouvrirNouveauVers () {
+  const fin = view.state.doc.length
+  changerSansAnalyse({ changes: { from: fin, insert: '\n' }, selection: { anchor: fin + 1 }, scrollIntoView: true })
+  ligneOuverte = true
+  view.focus()
+}
+
+// Après chaque changement : un vers tapé sur la ligne la garde ; quittée
+// vide, elle est retirée (au tour suivant : pas de dispatch pendant une mise
+// à jour).
+function suivreLigneOuverte (state) {
+  const derniere = state.doc.line(state.doc.lines)
+  if (derniere.text !== '' || state.doc.lines < 2) { ligneOuverte = false; return }
+  if (state.selection.main.head < derniere.from) setTimeout(fermerLigneOuverte)
+}
+
+function fermerLigneOuverte () {
+  if (!ligneOuverte) return
+  ligneOuverte = false
+  const doc = view.state.doc
+  const derniere = doc.line(doc.lines)
+  if (derniere.text !== '' || doc.lines < 2) return
+  const sel = Math.min(view.state.selection.main.head, derniere.from - 1)
+  changerSansAnalyse({ changes: { from: derniere.from - 1, to: derniere.to }, selection: { anchor: sel } })
+}
+
+function initNouveauVers () {
+  const zone = zoneNouveauVers = document.createElement('div')
+  zone.className = 'nouveau-vers'
+  zone.textContent = '+ nouveau vers'
+  zone.title = 'Ajouter un vers à la fin du poème'
+  $('#editor').append(zone)
+  // aligné sur le début des vers (après les gouttières)
+  const aligner = () => { zone.style.paddingLeft = Math.max(0, view.contentDOM.getBoundingClientRect().left - zone.getBoundingClientRect().left + 2) + 'px' }
+  zone.addEventListener('mouseenter', aligner)
+  // un clic n'importe où sous le poème, dans le panneau de l'éditeur
+  $('.editor-pane').addEventListener('mousedown', e => {
+    if (e.button !== 0 || e.target.closest('.cm-editor, .retour, .status, button, input')) return
+    if (e.clientY < view.dom.getBoundingClientRect().bottom) return
+    e.preventDefault() // le focus va au poème (ou y reste), pas au panneau
+    if (!nouveauVersUtile()) return
+    aligner()
+    ouvrirNouveauVers()
+  })
+  majNouveauVers(view.state)
+  view.contentDOM.addEventListener('blur', () => setTimeout(() => { if (!view.hasFocus) fermerLigneOuverte() }))
+}
+
 function basculerTexteSeul () {
   // le premier vers qui commence sous la barre collante du haut de
   // l'éditeur (celui d'au-dessus n'y montre que sa ligne phonétique)
@@ -1212,6 +1386,7 @@ function basculerTexteSeul () {
   const haut = bloc.top < h - 4 && bloc.to < view.state.doc.length ? bloc.to + 1 : bloc.from
   texteSeul = !texteSeul
   store.set('texteSeul', texteSeul)
+  if (texteSeul) montrerVue(false)
   appliquerTexteSeul()
   if (texteSeul) {
     clearTimeout(timer); clearTimeout(lineTimer)
@@ -1225,7 +1400,7 @@ function basculerTexteSeul () {
   }
   view.dispatch({ effects: [refreshDecos.of(null), EditorView.scrollIntoView(haut, { y: 'start', yMargin: barre.height })] })
   if (!texteSeul) { renderSidebar(); scheduleAnalysis(0) }
-  view.focus()
+  rendreFocus()
 }
 
 // ---- settings page -------------------------------------------------------
@@ -1327,8 +1502,9 @@ function route () {
   renderFrame()
   if (onSettings) { renderSettings(); return }
   view.requestMeasure()
+  mesurerColonne() // l'éditeur était masqué : une mesure a pu attendre
   redraw(); renderSidebar()
-  view.focus()
+  rendreFocus()
 }
 
 // ---- largeur du panneau latéral : poignée à glisser (ou flèches au clavier)
@@ -1374,6 +1550,11 @@ function initSeparateur () {
 
 function initControls () {
   initSeparateur()
+  initNouveauVers()
+  $('#vues').addEventListener('click', e => {
+    const b = e.target.closest('[data-vue]')
+    if (b) montrerVue(b.dataset.vue === 'analyse')
+  })
   $('#settings-view').addEventListener('change', e => {
     const t = e.target
     if (t.name === 'mode') { settings.mode = t.value; frameChanged() }
@@ -1427,7 +1608,7 @@ function initControls () {
   })
   $('#baseline-clear').addEventListener('click', () => { baseline = null; store.set('baseline', null); renderScore(); renderLine() })
 
-  $('#keep-variant').addEventListener('click', () => { keepVariant(); view.focus() })
+  $('#keep-variant').addEventListener('click', () => { keepVariant(); rendreFocus() })
   const tryInput = $('#try-input')
   tryInput.addEventListener('focus', () => {
     // start from the line as it stands: most versions are small edits
@@ -1495,7 +1676,7 @@ function initControls () {
         calibration: calLabel(settings.calibration)
       }), nom + '.rapport.txt', 'text/plain')
     }
-    view.focus()
+    rendreFocus()
   })
 
   // ---- exemples (config/exemples.yml) ----
@@ -1524,7 +1705,7 @@ function initControls () {
     if (ex.calibration && calibrations.some(c => c.key === ex.calibration)) settings.calibration = ex.calibration
     frameChanged()
     if (!$('#settings-view').hidden) renderSettings()
-    view.focus()
+    rendreFocus()
   }
 
   // ---- poème en cours (gardé dans ce navigateur seulement) ----
@@ -1539,7 +1720,7 @@ function initControls () {
     settings.mode = 'auto'
     settings.calibration = 'reference'
     frameChanged()
-    view.focus()
+    rendreFocus()
   })
   $('#ouvrir').addEventListener('click', () => $('#fichier').click())
   $('#fichier').addEventListener('change', async e => {
@@ -1713,7 +1894,7 @@ const misDeCote = () => {
 // Son propre poème, mis de côté pendant qu'on lit des exemples
 function mettreDeCote () {
   const avant = instantane()
-  store.set('precedent', avant.texte.trim() ? { ...avant, modifie: etatPoeme.modifie } : null)
+  store.set('precedent', avant.texte.trim() ? { ...avant, modifie: etatPoeme.modifie, colonne: largeurPoeme } : null)
 }
 
 function oublierMisDeCote () {
@@ -1788,7 +1969,7 @@ function demander (lignes, { exporter }) {
   $('#avert-aide').hidden = !exporter
   boite.returnValue = ''
   return new Promise(resolve => {
-    boite.addEventListener('close', () => { resolve(boite.returnValue || 'annuler'); view.focus() }, { once: true })
+    boite.addEventListener('close', () => { resolve(boite.returnValue || 'annuler'); rendreFocus() }, { once: true })
     boite.showModal()
     ;(exporter ? $('#avert-exporter') : $('#avert-annuler')).focus()
   })
@@ -1800,8 +1981,8 @@ async function revenir () {
   const depuisExemple = etatPoeme.exemple != null
   if (depuisExemple && !await avantDeQuitter('revenir')) return
   // navigateur d'avant : deux poèmes à soi, échangés comme avant
-  const courant = depuisExemple ? null : { ...instantane(), modifie: etatPoeme.modifie }
-  chargerTexte(p.texte, p.lectures || {}, { titre: p.titre || '' })
+  const courant = depuisExemple ? null : { ...instantane(), modifie: etatPoeme.modifie, colonne: largeurPoeme }
+  chargerTexte(p.texte, p.lectures || {}, { titre: p.titre || '' }, { colonne: p.colonne ?? null })
   variants = new Map(Object.entries(p.versions || {}).map(([k, v]) => [Number(k), v])); saveVariants()
   if (p.cadre) {
     if (p.cadre.mode) settings.mode = p.cadre.mode
@@ -1814,10 +1995,13 @@ async function revenir () {
   view.dispatch({ effects: refreshDecos.of(null) })
   store.set('precedent', courant && courant.texte.trim() ? courant : null)
   afficherRevenir()
-  view.focus()
+  rendreFocus()
 }
 
-function chargerTexte (texte, lues, p) {
+// colonne : undefined, la colonne se mesure (poème chargé) ; une largeur ou
+// null (820px), celle gardée avec le poème mis de côté
+function chargerTexte (texte, lues, p, { colonne } = {}) {
+  ligneOuverte = false
   chargement = true
   variants = new Map(); saveVariants(); variantScores = null
   view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: texte } })
@@ -1836,6 +2020,7 @@ function chargerTexte (texte, lues, p) {
   view.dispatch({ effects: refreshDecos.of(null) })
   renderSidebar()
   renderPoemeTitre()
+  if (colonne !== undefined || !texte.trim()) { mesureColonne = null; poserColonne(colonne ?? null) } else { mesureColonne = 'texte'; mesurerColonne() }
   scheduleAnalysis(0)
 }
 
@@ -1845,3 +2030,7 @@ renderPoemeTitre()
 renderFrame()
 route()
 scheduleAnalysis(0)
+poserColonne(largeurPoeme) // celle du poème au dernier chargement
+// une mesure qui attendait (chargé sur un petit écran) se fait quand la
+// fenêtre s'élargit
+window.addEventListener('resize', () => mesurerColonne())

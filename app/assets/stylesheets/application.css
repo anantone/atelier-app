@@ -28,6 +28,8 @@
 
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
+/* mobile : la hauteur visible, barre d'adresse comprise ou non */
+@supports (height: 100dvh) { body { height: 100dvh; } }
 body { background: var(--bg); color: var(--ink); font: 14px/1.4 var(--sans); display: flex; flex-direction: column; }
 button, select, input { font: inherit; color: inherit; }
 button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
@@ -244,12 +246,66 @@ button.poeme-titre:hover, button.poeme-titre:focus-visible { text-decoration-sty
 #reps .signatures { margin-top: 8px; line-height: 1.6; }
 .versions-badge { display: inline-block; min-width: 18px; height: 18px; margin-top: .45em; padding: 0 4px; border-radius: 9px; font: 600 12px/18px var(--sans); text-align: center; color: var(--panel); background: var(--accent); opacity: .8; cursor: default; }
 
+/* barre Poème / Analyse : petits écrans seulement */
+.vues { display: none; }
+
+/* jusqu'à 900px : le poème ou l'analyse, sur toute la hauteur, au choix de la
+   barre #vues en bas (editeur.js : montrerVue) ; un seul défilement à la fois */
 @media (max-width: 900px) {
-  main { grid-template-columns: 1fr; }
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
   .separateur { display: none; }
   .frame { display: none; }
-  .sidebar { border-left: 0; border-top: 1px solid var(--line); }
+  .sidebar { display: none; border-left: 0; }
+  body.vue-analyse .sidebar { display: block; }
+  body.vue-analyse .editor-pane { display: none; }
   #editor { padding: 16px; }
+  .vues { display: flex; gap: 8px; padding: 6px 10px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--panel); }
+  .vues button { flex: 1; padding: 7px 10px; font-size: 15px; }
+  .vues button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+  .vue-score { font-variant-numeric: tabular-nums; color: var(--muted); }
+  body.settings .vues, body.texte-seul .vues { display: none; }
+}
+
+/* téléphones : en-tête sur trois lignes courtes, poème plus petit, marges et
+   gouttières réduites */
+@media (max-width: 600px) {
+  .bar { gap: 6px 8px; padding: 6px 10px; }
+  .bar h1 { font-size: 17px; }
+  /* le titre du poème rejoint « Atelier » sur la première ligne, les boutons
+     passent dessous (::before force le retour à la ligne) */
+  #file-controls { display: contents; }
+  .bar > h1 { order: 0; }
+  .bar .poeme-titre { order: 1; flex: 1 1 0; min-width: 0; text-align: left; }
+  .bar::before { content: ''; order: 2; flex-basis: 100%; margin-top: -6px; }
+  .bar > :not(h1), #file-controls > :not(.poeme-titre) { order: 3; }
+  /* réglages : les contrôles du poème, masqués, ne gardent pas leur place */
+  body.settings #file-controls > * { display: none; }
+  .bar button:not(.poeme-titre), .bar .btn { padding: 4px 9px; font-size: 15px; }
+  #file-controls select { width: 7.6em; }
+  .retour { padding: 6px 10px; }
+  #editor { padding: 6px 8px 40px 0; }
+  body.texte-seul #editor { padding-left: 12px; }
+  .cm-editor { font-size: 17px; }
+  /* vers trop long : la suite revient en retrait sous le début */
+  .cm-line { padding-left: 1.4em; text-indent: -1.4em; }
+  .ipa { font-size: 13px; gap: 8px; }
+  .ipa .meta-suite { display: none; }
+  .cm-apport-gutter .cm-gutterElement { padding: 0 4px 0 6px; }
+  .apport-bar { width: 16px; }
+  .cm-versions-gutter .cm-gutterElement { padding: 0 4px 0 0; }
+  .panel { padding: 12px; }
+  .vtable-head, .variant .v-row { grid-template-columns: 1fr 64px 64px; }
+  /* iOS agrandit la page sur un champ de moins de 16px */
+  input[type="text"], .ipa .lecture-en-ligne, select { font-size: 16px; }
+  .settings-wrap { padding: 16px 10px 48px; }
+  .card { padding: 12px; }
+  .weight { grid-template-columns: 1fr 96px 34px; }
+  .aide-bulle { left: 10px; right: 10px; max-width: none; }
+}
+
+/* écran tactile : pas de raccourcis Alt à annoncer */
+@media (pointer: coarse) {
+  .raccourci { display: none; }
 }
 
 /* import d'une calibration (Réglages) */
@@ -270,6 +326,9 @@ button.poeme-titre:hover, button.poeme-titre:focus-visible { text-decoration-sty
   .bar > #file-controls { flex-shrink: 1; min-width: 0; }
   #file-controls > * { flex-shrink: 0; }
   #file-controls > .poeme-titre { flex-shrink: 1; min-width: 6em; }
+  /* colonne du poème à la largeur de son plus long vers, centrée
+     (editeur.js : ajusterLargeurPoeme) */
+  #editor { max-width: var(--largeur-poeme, 820px); }
 }
 
 /* pages À propos et Confidentialité */
@@ -288,3 +347,10 @@ main.page-texte { display: block; flex: 1; min-height: 0; width: 100%; box-sizin
 #avertissement #avert-texte p { margin: 0 0 8px; }
 .avert-boutons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 14px; }
 .avert-boutons .principal { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* sous le dernier vers : un clic ouvre une ligne pour un nouveau vers
+   (editeur.js : initNouveauVers) ; visible au survol, ou toujours un peu
+   sur un écran tactile */
+.nouveau-vers { padding: 4px 0 28px; font: italic 15px var(--sans); color: var(--muted); cursor: text; opacity: 0; transition: opacity .15s; user-select: none; }
+.nouveau-vers:hover { opacity: .8; }
+.nouveau-vers.inutile { opacity: 0; cursor: default; }
