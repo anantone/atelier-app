@@ -36,13 +36,20 @@ const store = {
 const settings = Object.assign({
   mode: 'auto',
   registre: 'soutenu',
-  calibration: 'reference',
+  calibration: 'auto', // auto : celle du régime analysé (classique ou contemporain)
   weights: null, // null : poids par défaut de claudel, selon le régime du poème
   layers: { voyelle: true, consonne: true, syllabe: true, rimes: true, rythme: true, ipa: true },
   topk: 12,
   tab: 'sons'
 }, store.get('settings', {}))
 const saveSettings = () => store.set('settings', settings)
+// Avant la calibration « auto » (2026-12-04), le défaut était « reference » :
+// un navigateur qui l'avait gardé passe une fois à « auto ».
+if (!settings.calibrationAuto) {
+  if (settings.calibration === 'reference') settings.calibration = 'auto'
+  settings.calibrationAuto = true
+  saveSettings()
+}
 
 // ---------------------------------------------------------------------------
 // state shared between editor and sidebar
@@ -123,7 +130,11 @@ let calibrations = [ // replaced by GET /api/calibrations
 
 // The analysis frame (what the settings page decides). A reference score is
 // only comparable with scores computed in the same frame.
-const frameKey = () => JSON.stringify([settings.mode, settings.registre, settings.calibration,
+// Calibration du cadre : pour « auto », celle que le serveur a prise pour la
+// dernière analyse (un score ne se compare qu'à un score du même corpus, et
+// « auto » sur un poème contemporain vaut « reference »).
+const calibrationCadre = () => settings.calibration === 'auto' ? (analysis && analysis.calibration) || 'auto' : settings.calibration
+const frameKey = () => JSON.stringify([settings.mode, settings.registre, calibrationCadre(),
   settings.weights ? Object.keys(CRIT_SHORT).map(k => Number(settings.weights[k] ?? 1)) : 'défaut'])
 const baselineComparable = () => !!(baseline && analysis && baseline.calibrated === analysis.calibrated &&
   (baseline.frame ? baseline.frame === frameKey() : baseline.calibration === settings.calibration))
@@ -604,7 +615,7 @@ function corpsCalibration () {
   const imp = importeeChoisie()
   return imp
     ? { calibration: 'importee', calibration_importee: { stats: imp.stats, n: imp.n, centiles_score: imp.centiles_score } }
-    : { calibration: settings.calibration.startsWith('importee:') ? 'reference' : settings.calibration }
+    : { calibration: settings.calibration.startsWith('importee:') ? 'auto' : settings.calibration }
 }
 
 // Lectures corrigées des vers du poème (et des versions à l'essai) : celle
@@ -690,6 +701,7 @@ async function runAnalysis () {
     // la durée de l'analyse : en développement seulement (data-duree, show.html.erb)
     const duree = $('#status').hasAttribute('data-duree') ? ` · ${Math.round(performance.now() - t0)} ms` : ''
     setStatus(analysis ? `${analysis.verses.length} vers · régime ${analysis.mode}${duree}` : '')
+    if (recalerTexteSeul) { const f = recalerTexteSeul; recalerTexteSeul = null; requestAnimationFrame(() => requestAnimationFrame(() => f(3))) }
     chargerApport(cursorLine())
   } catch (err) {
     if (seq === requestSeq) setStatus('Erreur : ' + err.message, true)
@@ -781,6 +793,7 @@ function renderSidebar () {
   renderFrame()
   if (!$('#settings-view').hidden) {
     renderPreview()
+    renderCalibrationChoices() // « Selon le régime (ici : …) »
     if (!settings.weights) renderWeights() // les défauts suivent le régime analysé
   }
 }
@@ -799,6 +812,15 @@ function toutesCalibrations () {
 }
 
 const calLabel = (key) => key === 'none' ? 'aucune' : (toutesCalibrations().find(c => c.key === key) || { label: key }).label
+// clé enregistrable dans les réglages : livrée, importée, auto ou aucune
+const calibrationConnue = (key) => key === 'auto' || key === 'none' || toutesCalibrations().some(c => c.key === key)
+// Libellé de la calibration employée : pour « auto », celle de la dernière
+// analyse, suivie de « (auto) » si +marque+.
+function calibrationEmployee (marque = true) {
+  if (settings.calibration !== 'auto') return esc(calLabel(settings.calibration))
+  const cle = analysis && analysis.calibration
+  return (cle ? esc(calLabel(cle)) : '…') + (marque ? ' <span class="muted">(auto)</span>' : '')
+}
 
 // header summary of the analysis frame (links to the settings page)
 function renderFrame () {
@@ -807,7 +829,7 @@ function renderFrame () {
   const w = Object.keys(CRIT_SHORT).map(k => Number(p[k] ?? 1).toFixed(1).replace(/\.0$/, '')).join('·') +
     (settings.weights ? '' : ' <span class="muted">(défaut)</span>')
   const reg = settings.registre === 'parle' ? ' <span class="muted">(parlé)</span>' : ''
-  $('#frame').innerHTML = `régime <b>${mode}</b>${reg} · calibration <b>${esc(calLabel(settings.calibration))}</b> · poids <b>${w}</b>`
+  $('#frame').innerHTML = `régime <b>${mode}</b>${reg} · calibration <b>${calibrationEmployee()}</b> · poids <b>${w}</b>`
   const ouverts = location.hash === '#reglages'
   $('#frame').title = 'Cadre d\'analyse : ' + $('#frame').textContent + // le résumé peut être coupé
     (ouverts ? ' — revenir à l’éditeur' : ' — ouvrir les réglages')
@@ -834,7 +856,7 @@ function renderScore () {
   $('#vue-score').textContent = fmtScore(analysis.score, cal) + (cal ? ' σ' : '')
   const comparable = baselineComparable()
   scoreEl.innerHTML = fmtScore(analysis.score, cal) + (cal ? '<span class="muted" style="font-size:16px"> σ</span>' : '')
-  sub.innerHTML = (cal ? `σ vs corpus ${esc(calLabel(settings.calibration))}` : 'densité brute (sans calibration)') +
+  sub.innerHTML = (cal ? `σ vs corpus ${calibrationEmployee()}` : 'densité brute (sans calibration)') +
     (analysis.percentile != null ? ` · <b>plus dense que ${Math.round(analysis.percentile)} %</b> de ses poèmes` : '') +
     (comparable ? ` · vs mémorisé ${deltaSpan(analysis.score - baseline.score, cal)}` : baseline ? ' · <span title="score mémorisé avec d\'autres réglages">score mémorisé non comparable</span>' : '')
   crit.innerHTML = criteriaRows(comparable)
@@ -1026,6 +1048,7 @@ function renderLine () {
         ${bar}
         <div class="v-meta">
           <span class="v-score" title="score du poème entier avec cette version">${r ? fmtScore(r.score, cal) + (cal ? ' σ' : '') : '…'}</span>
+          ${r && curRes && r.calibration && r.calibration !== curRes.calibration ? `<span class="warn" title="Avec cette version, le poème change de régime : son score se lit contre un autre corpus">vs ${esc(calLabel(r.calibration))}</span>` : ''}
           ${r && r.syllables ? `<span>${esc(r.syllables)} syll. · ${esc((r.signature || []).join('+'))}</span>` : ''}
           ${crits}
           <span class="v-actions">
@@ -1046,7 +1069,7 @@ function renderPreview () {
   const comparable = baselineComparable()
   box.innerHTML = `<div class="preview-score">
       <span class="score">${fmtScore(analysis.score, cal)}${cal ? '<span class="muted" style="font-size:16px"> σ</span>' : ''}</span>
-      <span class="muted">${analysis.verses.length} vers · régime ${esc(analysis.mode)} · ${cal ? 'σ vs corpus ' + esc(calLabel(settings.calibration)) : 'densités brutes'}</span>
+      <span class="muted">${analysis.verses.length} vers · régime ${esc(analysis.mode)} · ${cal ? 'σ vs corpus ' + calibrationEmployee() : 'densités brutes'}</span>
       ${baseline ? (comparable ? `<span>vs mémorisé ${deltaSpan(analysis.score - baseline.score, cal)}</span>` : '<span class="muted small">Le score a été mémorisé avec d\'autres réglages : il ne se compare plus. Remplacez-le par le score actuel pour comparer à nouveau.</span>') : ''}
     </div>${criteriaRows(comparable)}`
 }
@@ -1446,6 +1469,8 @@ function initNouveauVers () {
   view.contentDOM.addEventListener('blur', () => setTimeout(() => { if (!view.hasFocus) fermerLigneOuverte() }))
 }
 
+let recalerTexteSeul = null // (reste) => void, après la prochaine analyse
+
 function basculerTexteSeul () {
   // le premier vers qui commence sous la barre collante du haut de
   // l'éditeur (celui d'au-dessus n'y montre que sa ligne phonétique)
@@ -1455,7 +1480,9 @@ function basculerTexteSeul () {
   const haut = bloc.top < h - 4 && bloc.to < view.state.doc.length ? bloc.to + 1 : bloc.from
   texteSeul = !texteSeul
   store.set('texteSeul', texteSeul)
-  if (texteSeul) montrerVue(false)
+  // petit écran, vue Analyse : revenir au poème (montrerVue fait défiler
+  // jusqu'au curseur, ce qui défait le défilement posé plus bas)
+  if (texteSeul && document.body.classList.contains('vue-analyse')) montrerVue(false)
   appliquerTexteSeul()
   if (texteSeul) {
     clearTimeout(timer); clearTimeout(lineTimer)
@@ -1467,7 +1494,28 @@ function basculerTexteSeul () {
     // à l'écran en attendant la nouvelle
     analysis = null; index = null; apports = new Map(); variantScores = null
   }
-  view.dispatch({ effects: [refreshDecos.of(null), EditorView.scrollIntoView(haut, { y: 'start', yMargin: barre.height })] })
+  view.dispatch({ effects: refreshDecos.of(null) })
+  // ce vers revient juste sous la barre, avec un peu d'air ; depuis le
+  // premier vers, tout en haut. Défilement posé à la main, contre le vers
+  // tel qu'il est dessiné, après le nouveau rendu (les lignes changent de
+  // hauteur) et corrigé tant qu'il bouge : scrollIntoView de CodeMirror
+  // laissait le vers sous la barre collante, ou un vers plus haut.
+  const pane = $('.editor-pane')
+  const ajuster = (reste) => {
+    if (haut === 0) { pane.scrollTop = 0; return }
+    const c = view.coordsAtPos(haut, 1)
+    if (!c) { view.dispatch({ effects: EditorView.scrollIntoView(haut, { y: 'start' }) }) } else {
+      const ecart = c.top - ($('.retour').getBoundingClientRect().bottom + 14)
+      if (Math.abs(ecart) < 2) return
+      pane.scrollTop += ecart
+    }
+    if (reste > 0) requestAnimationFrame(() => requestAnimationFrame(() => ajuster(reste - 1)))
+  }
+  requestAnimationFrame(() => requestAnimationFrame(() => ajuster(3)))
+  // en sortant du texte seul, l'analyse qui revient redessine les lignes
+  // phonétiques : on recale une fois de plus après elle (si elle vient vite)
+  recalerTexteSeul = texteSeul ? null : ajuster
+  if (recalerTexteSeul) setTimeout(() => { if (recalerTexteSeul === ajuster) recalerTexteSeul = null }, 3000)
   if (!texteSeul) { renderSidebar(); scheduleAnalysis(0) }
   rendreFocus()
 }
@@ -1475,7 +1523,12 @@ function basculerTexteSeul () {
 // ---- settings page -------------------------------------------------------
 
 function renderCalibrationChoices () {
-  const opts = [...toutesCalibrations(), { key: 'none', label: 'Aucune', corpus: 'densités brutes, non comparables d\'un critère à l\'autre' }]
+  const auto = {
+    key: 'auto',
+    label: 'Selon le régime' + (analysis && analysis.calibration ? ` (ici : ${calLabel(analysis.calibration)})` : ''),
+    corpus: 'vers classique : Malherbə ; autre : contemporain (2012–2026). Le vers libre moderne se choisit à la main.'
+  }
+  const opts = [auto, ...toutesCalibrations(), { key: 'none', label: 'Aucune', corpus: 'densités brutes, non comparables d\'un critère à l\'autre' }]
   $('#calibration-choices').innerHTML = opts.map(c => `<label class="choice">
       <input type="radio" name="calibration" value="${esc(c.key)}" ${settings.calibration === c.key ? 'checked' : ''}>
       <span><b>${esc(c.label)}</b>
@@ -1517,7 +1570,7 @@ function initImportCalibration () {
     const c = importees.find(x => x.key === key)
     if (!c || !confirm(`Supprimer la calibration « ${c.label} » de ce navigateur ?`)) return
     importees = importees.filter(x => x.key !== key); saveImportees()
-    if (settings.calibration === key) settings.calibration = 'reference'
+    if (settings.calibration === key) settings.calibration = 'auto'
     renderCalibrationChoices(); frameChanged()
   })
 }
@@ -1684,8 +1737,8 @@ function initControls () {
   fetch('/api/calibrations', { headers: { Accept: 'application/json' } }).then(r => r.json()).then(j => {
     if (j.calibrations) calibrations = j.calibrations
     // calibration gardée dans ce navigateur mais disparue (Châtiments, Racine…)
-    if (settings.calibration !== 'none' && !toutesCalibrations().some(c => c.key === settings.calibration)) {
-      settings.calibration = 'reference'; frameChanged()
+    if (!calibrationConnue(settings.calibration)) {
+      settings.calibration = 'auto'; frameChanged()
     }
     renderFrame(); if (!$('#settings-view').hidden) renderCalibrationChoices()
   }).catch(() => {})
@@ -1770,7 +1823,8 @@ function initControls () {
         lignes: view.state.doc.toString().split('\n'),
         lectures: transcriptions,
         cadre: $('#frame').textContent,
-        calibration: calLabel(settings.calibration)
+        calibration: calLabel(settings.calibration === 'auto' ? analysis.calibration : settings.calibration) +
+          (settings.calibration === 'auto' ? ' (auto)' : '')
       }), nom + '.rapport.txt', 'text/plain')
     }
     rendreFocus()
@@ -1811,11 +1865,11 @@ function initControls () {
     oublierMisDeCote()
     chargerTexte('', {}, { titre: '' })
     definirEtat({ exemple: null, modifie: false })
-    // un poème qu'on écrit se compare d'abord à la poésie d'aujourd'hui
-    // (régime détecté, calibration contemporaine), quel que soit le cadre
-    // laissé par un exemple ; le registre reste celui choisi
+    // un poème qu'on écrit repart du régime détecté et de la calibration de
+    // ce régime, quel que soit le cadre laissé par un exemple ; le registre
+    // reste celui choisi
     settings.mode = 'auto'
-    settings.calibration = 'reference'
+    settings.calibration = 'auto'
     frameChanged()
     rendreFocus()
   })
@@ -1960,7 +2014,7 @@ function chargerTravail (t) {
       importees.push({ key, ...t.calibrationImportee }); saveImportees()
       settings.calibration = key
     }
-  } else if (r.calibration && toutesCalibrations().some(c => c.key === r.calibration)) {
+  } else if (r.calibration && calibrationConnue(r.calibration)) {
     settings.calibration = r.calibration
   }
   frameChanged()
@@ -2097,7 +2151,7 @@ async function revenir () {
   if (p.cadre) {
     if (p.cadre.mode) settings.mode = p.cadre.mode
     if (p.cadre.registre) settings.registre = p.cadre.registre
-    if (p.cadre.calibration && toutesCalibrations().some(c => c.key === p.cadre.calibration)) settings.calibration = p.cadre.calibration
+    if (p.cadre.calibration && calibrationConnue(p.cadre.calibration)) settings.calibration = p.cadre.calibration
   }
   definirEtat({ exemple: null, modifie: p.modifie !== false })
   frameChanged()

@@ -5,7 +5,7 @@ class RequeteAnalyseTest < ActiveSupport::TestCase
     req = RequeteAnalyse.new({ "lines" => [ "Mon enfant, ma sœur," ] })
     assert_equal "auto", req.mode
     assert_equal "soutenu", req.registre
-    assert_equal "reference", req.calibration
+    assert_equal "auto", req.calibration
     assert_equal({}, req.poids)
   end
 

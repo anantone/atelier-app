@@ -63,7 +63,7 @@ class RequeteAnalyse
     @lignes = lire_lignes(params["lines"])
     @mode = choix(params["mode"], MODES, "auto")
     @registre = choix(params["registre"], REGISTRES, "soutenu")
-    @calibration = choix(params["calibration"], Analyseur::CALIBRATIONS, "reference")
+    @calibration = choix(params["calibration"], Analyseur::CALIBRATIONS, "auto")
     if @calibration == "importee"
       @calibration_importee_brute = params["calibration_importee"]
       @calibration_importee = CalibrationImportee.depuis_compacte(@calibration_importee_brute).pour_claudel

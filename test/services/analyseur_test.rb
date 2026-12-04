@@ -7,6 +7,21 @@ class AnalyseurTest < ActiveSupport::TestCase
     RequeteAnalyse.new({ "lines" => lignes, **autres.transform_keys(&:to_s) }, apport: apport)
   end
 
+  # Calibration « auto » : celle du régime détecté (ou demandé), identique au
+  # choix explicite de cette calibration ; les versions d'un vers aussi.
+  test "la calibration auto suit le régime" do
+    analyseur = Analyseur.new
+    { "classique" => "classique", "contemporain" => "reference" }.each do |mode, cal|
+      auto = analyseur.analyser(requete(POEME, mode: mode))
+      assert_equal cal, auto[:calibration]
+      assert_equal analyseur.analyser(requete(POEME, mode: mode, calibration: cal))[:score], auto[:score]
+    end
+    assert_equal "moderne", analyseur.analyser(requete(POEME, mode: "classique", calibration: "moderne"))[:calibration]
+    essai = analyseur.variantes(RequeteAnalyse.new({ "lines" => POEME, "mode" => "classique", "line" => 1,
+                                                     "candidates" => [ "Songe à la douceur" ] }, variantes: true))
+    assert_equal "classique", essai.first[:calibration]
+  end
+
   # Le pire permis : les mêmes sons des milliers de fois (la recherche de
   # répétitions croît comme le carré des occurrences). Mots de 12 lettres :
   # au-delà de 16, claudel refuserait des mots soudés (Claudel::HorsDePortee).

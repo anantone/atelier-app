@@ -56,9 +56,16 @@ class Analyseur
                      unit: "poèmes" }
   }.freeze
 
+  # « auto » : la calibration du régime détecté (CALIBRATION_PAR_REGIME).
   # « importee » : calibration personnelle envoyée avec la demande
   # (CalibrationImportee), jamais gardée sur le serveur.
-  CALIBRATIONS = (FICHIERS_CALIBRATION.keys + %w[none importee]).freeze
+  CALIBRATIONS = (%w[auto] + FICHIERS_CALIBRATION.keys + %w[none importee]).freeze
+
+  # Calibration « auto » : le vers classique se compare au corpus Malherbə,
+  # tout autre au corpus contemporain. La calibration moderne (vers libre
+  # 1890–1928) ne se choisit qu'à la main : rien dans le texte ne distingue
+  # son époque.
+  CALIBRATION_PAR_REGIME = { classique: "classique", contemporain: "reference" }.freeze
   REPETITIONS_MAX = 80
 
   # Analyse interrompue au-delà de sa durée permise (503).
@@ -160,7 +167,6 @@ class Analyseur
   # @param req [RequeteAnalyse]
   def variantes(req)
     sous_verrou(2 * @duree_max) do
-      config = reglages_score(req)
       req.candidats.map do |cand|
         essai = req.lignes.dup
         essai[req.ligne] = cand
@@ -171,11 +177,12 @@ class Analyseur
         mode = resoudre_mode(req.mode, texts)
         poem = Claudel.analyser(texts, mode: mode, registre: registre(req, mode),
                                        transcriptions: imposees(req, texts))
-        result = Claudel.score(poem, config: config)
+        calibration = calibration_effective(req, mode)
+        result = Claudel.score(poem, config: reglages_score(req, calibration))
         vi = verses.index { |(li, _)| li == req.ligne }
         verse = vi && poem[vi]
         sig = verse && Scansion::Rythme.signature_mesures(verse)
-        { text: cand, score: result.score, calibrated: result.calibre,
+        { text: cand, score: result.score, calibrated: result.calibre, calibration: calibration,
           criteria: valeurs_criteres(result),
           syllables: verse&.syllabes&.size, signature: sig }
       end
@@ -280,7 +287,8 @@ class Analyseur
     mode = resoudre_mode(req.mode, texts)
     lues = imposees(req, texts)
     poem = Claudel.analyser(texts, mode: mode, registre: registre(req, mode), transcriptions: lues)
-    config = reglages_score(req)
+    calibration = calibration_effective(req, mode)
+    config = reglages_score(req, calibration)
     result = Claudel.score(poem, config: config)
 
     verse_data, syl_end = construire_vers(poem, verses, lines, lues)
@@ -288,6 +296,7 @@ class Analyseur
     reponse = {
       mode: mode,
       requested_mode: req.mode,
+      calibration: calibration,
       score: result.score,
       calibrated: result.calibre,
       percentile: result.centile,
@@ -330,10 +339,17 @@ class Analyseur
     mode == :contemporain && req.registre == "parle" ? :parle : :soutenu
   end
 
-  def reglages_score(req)
+  # Calibration employée pour un poème lu dans +mode+ : celle demandée, ou
+  # pour « auto » celle du régime.
+  # @return [String] une clé de CALIBRATIONS, jamais « auto »
+  def calibration_effective(req, mode)
+    req.calibration == "auto" ? CALIBRATION_PAR_REGIME.fetch(mode, "reference") : req.calibration
+  end
+
+  def reglages_score(req, calibration)
     config = {}
     config[:poids_criteres] = req.poids unless req.poids.empty?
-    cal = req.calibration_importee || @calibrations[req.calibration]
+    cal = req.calibration_importee || @calibrations[calibration]
     config[:calibration] = cal if cal
     config
   end
