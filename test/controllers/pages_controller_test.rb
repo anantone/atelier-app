@@ -6,6 +6,8 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "h2", "À propos de l'atelier"
     assert_select "a[href='https://git.unicaen.fr/malherbe/corpus']"
+    # logiciel libre (AGPL) : la page offre le code source de l'atelier lui-même
+    assert_select "a[href='https://codeberg.org/anantone/atelier-app']"
   end
 
   test "Confidentialité : les mentions de config/atelier.yml, « à compléter » pour celles qui manquent" do
