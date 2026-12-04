@@ -21,6 +21,38 @@ class AnalyseurTest < ActiveSupport::TestCase
     assert_equal attendu, analyseur.analyser(requete(POEME))
   end
 
+  # L'interruption ne doit pas être une StandardError : le « rescue » passe-
+  # partout d'une bibliothèque la retiendrait, et l'analyse continuerait
+  # (scansion ≤ 4.7.0 y perdait en plus son backend espeak pour de bon).
+  test "l'interruption d'une analyse trop longue traverse un rescue StandardError" do
+    analyseur = Analyseur.new(duree_max: 0.1)
+    retenue = false
+    assert_raises(Analyseur::TropLongue) do
+      analyseur.send(:sous_verrou, 0.1) do
+        sleep 2
+      rescue StandardError
+        retenue = true
+      end
+    end
+    refute retenue
+  end
+
+  # Un long poème jamais vu, interrompu en pleine phonétisation : le backend
+  # d'espeak (phonemizer_ffi) doit rester celui de scansion.
+  test "une analyse interrompue pendant la phonétisation laisse espeak en état" do
+    lignes = Exemples.tous.flat_map { _1[:texte].lines.map(&:strip) }.reject(&:empty?).uniq
+    ancien = Scansion.cache_lignes
+    5.times do |k|
+      Scansion.cache_lignes = Scansion::CacheLignes.new(max: 10_000)
+      Phonemizer.clear_cache
+      analyseur = Analyseur.new(duree_max: 0.03 + k * 0.01, cache_max: 0)
+      assert_raises(Analyseur::TropLongue) { analyseur.analyser(requete(lignes.shuffle(random: Random.new(k)).first(200))) }
+      refute Scansion.instance_variable_get(:@ffi_unavailable), "backend FFI écarté au tour #{k}"
+    end
+  ensure
+    Scansion.cache_lignes = ancien
+  end
+
   test "la durée passée sous le verrou est relevée, interruption comprise" do
     analyseur = Analyseur.new(duree_max: 0.3)
     Analyseur.prendre_duree_ms
@@ -154,7 +186,6 @@ class AnalyseurTest < ActiveSupport::TestCase
   end
 
   test "cache des lignes de scansion : mêmes réponses avec et sans, au fil de modifications" do
-    skip "scansion sans CacheLignes" unless Scansion.respond_to?(:cache_lignes=)
     lignes = Exemples.parametres(Exemples.tous.first)["lines"]
     versions = [ lignes ]
     3.times { |k| versions << versions.last.dup.tap { |l| l[k * 2] = "#{l[k * 2]} encore" } }
@@ -169,7 +200,7 @@ class AnalyseurTest < ActiveSupport::TestCase
     Scansion.cache_lignes = nil
     assert_equal reponses.call, avec
   ensure
-    Scansion.cache_lignes = avant if Scansion.respond_to?(:cache_lignes=)
+    Scansion.cache_lignes = avant
   end
 
   test "cache borné : la demande la moins récente sort d'abord" do

@@ -10,4 +10,19 @@ class PrechauffageTest < ActiveSupport::TestCase
   ensure
     Api::BaseController::MAGASIN_DEBIT.clear
   end
+
+  # En développement, l'application n'accepte que ses hôtes (config.hosts) :
+  # visées ailleurs, toutes les demandes de préchauffage reviennent en 403.
+  test "les demandes visent un hôte que l'application accepte" do
+    hotes = Rails.application.config.hosts
+    avant = hotes.dup
+    hotes.clear
+    assert_equal "localhost", Prechauffage.hote
+    hotes.replace([ IPAddr.new("127.0.0.1"), ".localhost" ])
+    assert_equal "localhost", Prechauffage.hote
+    hotes.replace([ "atelier-poetique.org" ])
+    assert_equal "atelier-poetique.org", Prechauffage.demande("/api/analyse", {})["HTTP_HOST"]
+  ensure
+    hotes.replace(avant)
+  end
 end

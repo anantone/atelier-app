@@ -6,17 +6,17 @@ require "timeout"
 # par critère, syllabes/accents/groupes de chaque vers, et répétitions
 # reportées sur des plages de caractères du texte de l'éditeur.
 #
-# Porté de l'Atelier::Analyseur du prototype (poems/ruby/atelier), sans
-# bibliothèque de poèmes ni calibrations sur disque : seulement les trois
+# Ni bibliothèque de poèmes ni calibrations sur disque : seulement les trois
 # calibrations livrées avec claudel. Les paramètres arrivent déjà vérifiés et
-# nettoyés (RequeteAnalyse) ; les clés JSON restent celles qu'attend
+# nettoyés (RequeteAnalyse) ; les clés JSON sont celles qu'attend
 # app/javascript/editeur.js.
 #
-# Une seule instance par processus (Analyseur.instance) : libespeak-ng, appelé
-# par phonemizer_ffi, garde un état global et n'est pas sûr entre threads, donc
-# chaque analyse prend le verrou. Pour analyser en parallèle, Puma tourne en
-# plusieurs workers (processus). Les calibrations sont chargées une fois, à la
-# création, puis figées : aucune écriture partagée hors du verrou.
+# Une seule instance par processus (Analyseur.instance), et une analyse à la
+# fois, sous un verrou : l'analyse est du calcul pur (un thread de plus ne
+# l'accélère pas), sa durée est bornée et comptée, et les caches de scansion
+# et de claudel ne s'écrivent ainsi que d'un thread. Pour analyser en
+# parallèle, Puma tourne en plusieurs workers (processus). Les calibrations
+# sont chargées une fois, à la création, puis figées.
 #
 # Cache des analyses : chaque processus garde ses dernières analyses
 # (CACHE_MAX, les moins récemment demandées sortent d'abord), sous la clé de
@@ -43,7 +43,7 @@ class Analyseur
 
   INFOS_CALIBRATION = {
     "reference" => { label: "Contemporain (2012–2026)",
-                     corpus: "trois revues en ligne (Lichen, Recours au poème, Ce qui reste) : 1 412 auteurs, " \
+                     corpus: "trois revues en ligne (Lichen, Recours au poème, Ce qui reste) : 1 327 auteurs, " \
                              "20 poèmes au plus par auteur",
                      unit: "poèmes" },
     "moderne" => { label: "Moderne, vers libre (1890–1928)",
@@ -74,7 +74,7 @@ class Analyseur
   # (quelques millisecondes), puis l'exception part. Les caches de scansion,
   # claudel et phonemizer_ffi s'écrivent en une affectation, et les verrous
   # se libèrent par ensure : une interruption ne laisse pas d'état à moitié
-  # écrit.
+  # écrit. L'interruption n'est pas une StandardError (voir sous_verrou).
   DUREE_MAX = Float(ENV.fetch("ATELIER_DUREE_MAX_ANALYSE", "4"))
 
   # Analyses gardées par processus, exemples préchauffés non compris (0 : pas
@@ -214,7 +214,15 @@ class Analyseur
     @verrou.synchronize do
       debut = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
       begin
-        Timeout.timeout(duree, TropLongue, "analyse trop longue : plus de #{duree} s") { tous_les_nombres(&bloc) }
+        # Sans classe d'erreur : Timeout interrompt alors le bloc par une
+        # exception qui n'est pas une StandardError, et qu'aucun « rescue »
+        # d'une bibliothèque ne retient. Lancée telle quelle, TropLongue était
+        # prise par scansion (≤ 4.7.0) pour une panne d'espeak : l'analyse
+        # continuait, et le worker gardait son backend écarté jusqu'à son
+        # redémarrage (500 à chaque analyse, l'image n'ayant pas d'autre espeak).
+        Timeout.timeout(duree) { tous_les_nombres(&bloc) }
+      rescue Timeout::Error
+        raise TropLongue, "analyse trop longue : plus de #{duree} s"
       ensure
         Thread.current[:atelier_duree_analyse_ms] =
           Thread.current[:atelier_duree_analyse_ms].to_i + Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - debut
@@ -282,7 +290,7 @@ class Analyseur
       requested_mode: req.mode,
       score: result.score,
       calibrated: result.calibre,
-      percentile: (result.centile if result.respond_to?(:centile)),
+      percentile: result.centile,
       total_phones: result.total_phones,
       criteria: liste_criteres(result),
       verses: verse_data,
@@ -368,10 +376,7 @@ class Analyseur
   # partagées entre leurs deux vers, insistances et motifs rythmiques entre
   # leurs occurrences) : +value+ dans l'unité du score, +criteria+ = part du
   # score brut de chaque critère.
-  # (claudel < 0.6 n'a ni +par_vers+ ni +centile+ : l'atelier s'en passe)
   def ajouter_apports(verse_data, result)
-    return unless result.respond_to?(:par_vers)
-
     verse_data.zip(result.par_vers.to_a).each do |v, pv|
       v[:apport] = pv && { value: pv[:valeur], criteria: pv[:criteres] }
     end
@@ -397,9 +402,10 @@ class Analyseur
       beats = analysis.temps.to_a
       group_ends = analysis.groupes.filter_map(&:fin) # Groupe#fin : coupe dans un mot avant son e final comprise
       graphies = analysis.graphies
+      sons = analysis.sons
       n = analysis.syllabes.size
       syllables = analysis.syllabes.each_with_index.map do |syl, i|
-        phones = Claudel::Phonemes.de_syllabe(syl)
+        phones = sons[i].phones
         start = abs
         abs += phones.size
         syl_end[start] = abs - 1

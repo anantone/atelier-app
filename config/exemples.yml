@@ -7,8 +7,8 @@
 # classique, contemporain ; auto par défaut, comme les calibrations), source. Choisir un exemple règle le régime et la
 # calibration de l'éditeur sur les siens.
 # Relu à chaque modification, sans redémarrer le serveur. Le texte doit
-# passer les mêmes vérifications qu'une analyse (lettres du français et
-# ponctuation courante, pas de chiffres, 200 vers au plus) :
+# passer les mêmes vérifications qu'une analyse (lettres du français,
+# chiffres et ponctuation courante, 200 vers au plus) :
 # test/services/exemples_test.rb le vérifie. Domaine public, ou avec
 # l'accord de l'auteur.
 

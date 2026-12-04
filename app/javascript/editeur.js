@@ -9,16 +9,27 @@ import { exporterTravail, lireTravail, rapportTexte } from './travail.js'
 // settings & persistence
 // ---------------------------------------------------------------------------
 
-const PALETTE = ['#d1495b', '#2e86ab', '#e09f3e', '#3a9d5d', '#8e5ac8', '#d16ba5',
-  '#1b998b', '#c2662d', '#5c7cfa', '#8d6748', '#6a994e', '#b5179e',
-  '#7209b7', '#a39a1b', '#264653', '#9a031e'] // 16 : maximum de « répétitions colorées »
+// 16 couleurs, maximum de « répétitions colorées » : --c0 … --c15 de
+// application.css, plus claires en thème sombre (des lettres bordeaux ou
+// bleu nuit ne se lisent pas sur fond noir)
+const PALETTE = Array.from({ length: 16 }, (_, i) => `var(--c${i})`)
 
 const store = {
   get (key, fallback) {
     try { const v = localStorage.getItem('atelier.' + key); return v == null ? fallback : JSON.parse(v) } catch { return fallback }
   },
+  // Stockage refusé (navigation privée stricte, quota, stockage désactivé) :
+  // ce qui n'a pas pu être écrit sera perdu à la fermeture de l'onglet ; la
+  // ligne d'état le dit tant qu'une clé reste en échec (CSS : body.sans-stockage).
+  refusees: new Set(),
   set (key, value) {
-    try { localStorage.setItem('atelier.' + key, JSON.stringify(value)) } catch { /* private mode */ }
+    try {
+      localStorage.setItem('atelier.' + key, JSON.stringify(value))
+      this.refusees.delete(key)
+    } catch {
+      this.refusees.add(key)
+    }
+    document.body.classList.toggle('sans-stockage', this.refusees.size > 0)
   }
 }
 
@@ -596,29 +607,60 @@ function corpsCalibration () {
     : { calibration: settings.calibration.startsWith('importee:') ? 'reference' : settings.calibration }
 }
 
+// Lectures corrigées des vers du poème (et des versions à l'essai) : celle
+// d'un vers modifié depuis reste dans le navigateur — annuler la modification
+// la retrouve — mais ne part plus avec chaque demande. Le serveur en accepte
+// une par vers : sans ce tri, un long travail de corrections finissait par
+// faire refuser toutes les analyses.
+function lecturesUtiles (textes) {
+  const vers = new Set(textes.map(t => t.trim()))
+  return Object.fromEntries(Object.entries(transcriptions).filter(([t]) => vers.has(t)))
+}
+
 function requestBody (extra) {
+  const lines = view.state.doc.toString().split('\n')
   return {
-    lines: view.state.doc.toString().split('\n'),
+    lines,
     mode: settings.mode,
     registre: settings.registre,
     ...corpsCalibration(),
     ...(settings.weights ? { weights: settings.weights } : {}),
-    transcriptions,
+    transcriptions: lecturesUtiles([...lines, ...((extra && extra.candidates) || [])]),
     ...extra
   }
 }
 
 // pas de cookie ni de jeton : le serveur vérifie l'origine de la demande
 async function post (url, body) {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    credentials: 'omit',
-    body: JSON.stringify(body)
-  })
+  let res
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      credentials: 'omit',
+      body: JSON.stringify(body)
+    })
+  } catch {
+    throw new Error('serveur injoignable (connexion ?)') // le message du navigateur est en anglais
+  }
   const json = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(json.error || res.statusText)
+  if (!res.ok) throw Object.assign(new Error(json.error || `le serveur a répondu ${res.status}`), { status: res.status })
   return json
+}
+
+// Une analyse interrompue pour sa durée (503) a laissé au serveur les vers
+// déjà lus : la même demande, renvoyée une fois, finit le plus souvent (long
+// poème collé d'un coup). Pas si une autre demande est partie entre-temps.
+async function analyser (body, seq) {
+  try {
+    return await post('/api/analyse', body)
+  } catch (err) {
+    if (err.status !== 503 || seq !== requestSeq) throw err
+    setStatus('analyse longue, nouvel essai…')
+    await new Promise(resolve => setTimeout(resolve, 600))
+    if (seq !== requestSeq) throw err
+    return post('/api/analyse', body)
+  }
 }
 
 async function runAnalysis () {
@@ -631,7 +673,7 @@ async function runAnalysis () {
     const lineNo = cursorLine()
     const lineVariants = variants.get(lineNo)
     const [result, vres] = await Promise.all([
-      post('/api/analyse', body),
+      analyser(body, seq),
       lineVariants && lineVariants.length
         ? post('/api/variantes', { ...body, line: lineNo, candidates: candidatesFor(lineNo) })
         : Promise.resolve(null)
@@ -645,7 +687,9 @@ async function runAnalysis () {
     view.dispatch({ effects: refreshDecos.of(null) })
     if (mesureColonne === 'texte' && analysis) { mesureColonne = 'analyse'; mesurerColonne() }
     renderSidebar()
-    setStatus(analysis ? `${analysis.verses.length} vers · régime ${analysis.mode} · ${Math.round(performance.now() - t0)} ms` : '')
+    // la durée de l'analyse : en développement seulement (data-duree, show.html.erb)
+    const duree = $('#status').hasAttribute('data-duree') ? ` · ${Math.round(performance.now() - t0)} ms` : ''
+    setStatus(analysis ? `${analysis.verses.length} vers · régime ${analysis.mode}${duree}` : '')
     chargerApport(cursorLine())
   } catch (err) {
     if (seq === requestSeq) setStatus('Erreur : ' + err.message, true)
@@ -901,8 +945,9 @@ function partDuVers (v) {
   return `<span title="${esc(titreApport(v, tot))}">part <b>${part} %</b></span>`
 }
 
-// ↑/↓ de « Vers courant » (petit écran) : le vers analysé avant ou après le
-// curseur ; le curseur s'y place, renderLine suit (updateListener)
+// ↑/↓ de « Vers courant » : le vers analysé avant ou après le curseur ; le
+// curseur s'y place (et le poème défile jusqu'à lui), renderLine suit
+// (updateListener)
 function versVoisin (sens) {
   if (!analysis) return null
   const ln = cursorLine()
@@ -913,7 +958,8 @@ function versVoisin (sens) {
 function allerAuVers (sens) {
   const ln = versVoisin(sens)
   if (ln == null || ln >= view.state.doc.lines) return
-  view.dispatch({ selection: { anchor: view.state.doc.line(ln + 1).from } })
+  const pos = view.state.doc.line(ln + 1).from
+  view.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: 'nearest', yMargin: 80 }) })
 }
 
 function renderLine () {
@@ -929,7 +975,7 @@ function renderLine () {
   } else {
     const f = apports.get(lineNo) || null
     title.textContent = `Vers ${analysis.verses.indexOf(v) + 1}`
-    // le vers lui-même, cité : sur petit écran le poème n'est pas visible (CSS)
+    // le vers lui-même, cité (sur petit écran, le poème n'est pas visible)
     const texte = view.state.doc.line(lineNo + 1).text.trim()
     info.innerHTML = `<div class="vers-cite">${esc(texte)}</div><div class="stats">
         <span><b>${esc(v.count)}</b> syll.</span>
@@ -1007,7 +1053,10 @@ function renderPreview () {
 
 function renderReps () {
   const box = $('#reps')
-  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === settings.tab))
+  document.querySelectorAll('.tab').forEach(t => {
+    t.classList.toggle('active', t.dataset.tab === settings.tab)
+    t.setAttribute('aria-selected', String(t.dataset.tab === settings.tab))
+  })
   if (!index) { box.innerHTML = ''; return }
   if (settings.tab === 'rythme') { box.innerHTML = rythmeHtml(); return }
   const list = settings.tab === 'sons' ? index.reps : index.rhymes
@@ -1505,8 +1554,7 @@ function frameChanged (delay = 0) {
   saveSettings(); renderFrame(); scheduleAnalysis(delay)
 }
 
-// #reglages : réglages ; le reste : l'éditeur (la page Corpus viendra avec
-// les comptes)
+// #reglages : réglages ; le reste : l'éditeur.
 // Réglages en deux onglets : Analyse (ce qui fait le score) et Affichage (ce
 // que l'éditeur montre). L'onglet choisi reste jusqu'au rechargement.
 let ongletReglages = 'analyse'
@@ -1777,7 +1825,7 @@ function initControls () {
     e.target.value = ''
     if (!f) return
     if (f.size > 256 * 1024) { setStatus('Fichier trop gros pour un poème (256 Ko au plus).', true); return }
-    const contenu = await f.text()
+    const contenu = decoder(await f.arrayBuffer())
     if (/\.json$/i.test(f.name) || contenu.trimStart().startsWith('{')) {
       let travail
       try { travail = lireTravail(contenu) } catch (err) { setStatus('Fichier refusé : ' + err.message, true); return }
@@ -1849,6 +1897,17 @@ function initControls () {
 // rapport), que Ouvrir sait reprendre.
 
 let exemples = [] // GET /api/exemples
+
+// Texte d'un fichier : UTF-8, ou à défaut Windows-1252 (un vieux .txt
+// français ; lu en UTF-8, ses accents deviendraient des « \uFFFD » que le
+// serveur refuse sans dire pourquoi).
+function decoder (octets) {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(octets)
+  } catch {
+    return new TextDecoder('windows-1252').decode(octets)
+  }
+}
 
 function telecharger (contenu, nom, type) {
   const blob = new Blob([contenu], { type: type + ';charset=utf-8' })

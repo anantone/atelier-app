@@ -8,7 +8,7 @@
 # Les nombres sont bornés : un écart-type minuscule donnerait des z
 # démesurés (jusqu'à l'infini, que JSON ne sait pas écrire).
 class CalibrationImportee
-  FICHIER_MAX = 64.kilobytes # centiles compris (claudel 0.6)
+  FICHIER_MAX = 64.kilobytes # centiles compris
   N_MAX = 10_000_000
   MOYENNE_MAX = 10.0
   ECART_TYPE_MIN = 1e-6
@@ -64,11 +64,8 @@ class CalibrationImportee
     { stats: @stats, n: @n, centiles_score: @centiles_score }.compact
   end
 
-  # (claudel < 0.6 ne connaît pas les centiles : il ignore alors ceux du score)
   def pour_claudel
-    champs = { stats: @stats, n: @n, reglages: {} }
-    champs[:centiles_score] = @centiles_score if Claudel::Calibration.members.include?(:centiles_score)
-    Claudel::Calibration.new(**champs)
+    Claudel::Calibration.new(stats: @stats, n: @n, reglages: {}, centiles_score: @centiles_score)
   end
 
   private
@@ -96,7 +93,8 @@ class CalibrationImportee
     end
   end
 
-  # Centiles (claudel 0.6) : facultatifs ; sinon 101 nombres croissants bornés.
+  # Centiles : facultatifs (calibrations d'avant claudel 0.6) ; sinon 101
+  # nombres croissants bornés.
   def lire_centiles(valeur, quoi, min, max)
     return nil if valeur.nil?
 

@@ -34,7 +34,7 @@ export function exporterTravail (etat) {
     lectures: etat.lectures,
     versions: Object.fromEntries([...etat.versions].filter(([, l]) => l.length)),
     reglages: etat.reglages,
-    calibration_importee: imp ? { nom: imp.label, n: imp.n, stats: imp.stats } : null
+    calibration_importee: imp ? { nom: imp.label, n: imp.n, stats: imp.stats, centiles_score: imp.centiles_score } : null
   }, null, 2) + '\n'
 }
 
@@ -105,8 +105,18 @@ export function lireTravail (contenu) {
   return { titre, texte, lectures, versions, reglages, calibrationImportee }
 }
 
+// Centiles d'une calibration (101 nombres croissants), ou rien : ils ne
+// servent qu'à l'affichage en rangs, la calibration vaut sans eux.
+function centiles (x) {
+  const ok = Array.isArray(x) && x.length === 101 &&
+    x.every((v, i) => typeof v === 'number' && Number.isFinite(v) && (i === 0 || x[i - 1] <= v))
+  return ok ? x : undefined
+}
+
 // Forme compacte d'une calibration importée ; le serveur la revérifie à chaque
-// analyse (bornes comprises).
+// analyse (bornes comprises). Mêmes champs, dans le même ordre, que la forme
+// gardée à l'import (editeur.js) : rouvrir un travail retrouve la calibration
+// déjà là au lieu d'en ajouter une copie.
 function lireCalibration (c) {
   if (!estObjet(c) || !estObjet(c.stats)) throw new Error('calibration importée mal formée')
   const nom = chaine(c.nom ?? 'calibration importée', LIMITES.nomCalibration, 'nom de la calibration')
@@ -118,8 +128,13 @@ function lireCalibration (c) {
       throw new Error(`calibration importée : critère « ${k} » invalide`)
     }
     stats[k] = { moyenne: st.moyenne, ecart_type: st.ecart_type }
+    const cents = centiles(st.centiles)
+    if (cents) stats[k].centiles = cents
   }
-  return { label: nom.trim() || 'calibration importée', n: c.n, stats }
+  const lue = { label: nom.trim() || 'calibration importée', n: c.n, stats }
+  const centilesScore = centiles(c.centiles_score)
+  if (centilesScore) lue.centiles_score = centilesScore
+  return lue
 }
 
 // ---------------------------------------------------------------------------

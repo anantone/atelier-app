@@ -5,12 +5,16 @@
     <title><%= content_for(:title) || "Atelier" %></title>
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="application-name" content="Atelier">
+    <meta name="description" content="<%= content_for(:description) || "Un éditeur pour écrire des vers en français : à mesure qu'on tape, il montre les rimes, les échos de syllabes, les assonances, les allitérations et le rythme de chaque vers. Sans compte ni cookie : rien n'est gardé sur le serveur." %>">
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#24221f" media="(prefers-color-scheme: dark)">
     <%= csp_meta_tag %>
 
     <%= yield :head %>
 
     <link rel="icon" href="/icon.png" type="image/png">
     <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/icon.png">
 
     <%= stylesheet_link_tag :app %>
     <%= yield :editeur %>

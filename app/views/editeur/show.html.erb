@@ -50,7 +50,8 @@
         </div>
       </div>
       <div id="editor"></div>
-      <p class="status" id="status"></p>
+      <%# data-duree : la durée de l'analyse affichée, en développement seulement %>
+      <p class="status" id="status"<%= " data-duree".html_safe if Rails.env.local? %>></p>
     </section>
 
     <div class="separateur" id="separateur" role="separator" aria-orientation="vertical" tabindex="0"
@@ -78,7 +79,7 @@
         <div class="wb-head">
           <div class="vers-entete">
             <div class="eyebrow" id="line-title">Vers courant</div>
-            <%# petit écran seulement : passer d'un vers à l'autre sans revenir au poème (editeur.js : allerAuVers) %>
+            <%# passer d'un vers à l'autre, sur petit écran sans revenir au poème (editeur.js : allerAuVers) %>
             <span class="vers-nav">
               <button id="vers-precedent" type="button" title="Vers précédent" aria-label="Vers précédent">↑</button>
               <button id="vers-suivant" type="button" title="Vers suivant" aria-label="Vers suivant">↓</button>
@@ -98,12 +99,12 @@
       </section>
 
       <section class="panel" id="reps-panel">
-        <div class="tabs" role="tablist">
-          <button type="button" class="tab active" data-tab="sons">Sons</button>
-          <button type="button" class="tab" data-tab="rimes">Positions</button>
-          <button type="button" class="tab" data-tab="rythme">Rythme</button>
+        <div class="tabs" role="tablist" aria-label="Répétitions">
+          <button type="button" class="tab active" role="tab" aria-selected="true" aria-controls="reps" data-tab="sons">Sons</button>
+          <button type="button" class="tab" role="tab" aria-selected="false" aria-controls="reps" data-tab="rimes">Positions</button>
+          <button type="button" class="tab" role="tab" aria-selected="false" aria-controls="reps" data-tab="rythme">Rythme</button>
         </div>
-        <div id="reps"></div>
+        <div id="reps" role="tabpanel"></div>
       </section>
     </aside>
   </main>

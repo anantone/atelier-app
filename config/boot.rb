@@ -1,6 +1,7 @@
 # Gemfile.local (scansion et claudel pris dans ../gems) en développement et en
 # test, quand les copies de travail sont là ; sinon le Gemfile, aux versions
-# publiées (image Docker, CI, RAILS_ENV=production). BUNDLE_GEMFILE l'emporte.
+# publiées (image Docker, RAILS_ENV=production, clone sans ../gems).
+# BUNDLE_GEMFILE l'emporte.
 ENV["BUNDLE_GEMFILE"] ||= begin
   local = File.expand_path("../Gemfile.local", __dir__)
   gems = File.expand_path("../../gems/scansion", __dir__)

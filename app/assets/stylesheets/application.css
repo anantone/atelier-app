@@ -11,19 +11,26 @@
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --ipa: "Doulos SIL", "Charis SIL", "Gentium Plus", "DejaVu Sans", "Noto Sans", sans-serif;
+  /* couleurs des répétitions (editeur.js : PALETTE), mêlées de --clair en
+     thème sombre : du bordeaux ou du bleu nuit ne se lit pas sur fond noir */
+  --clair: 0%;
+  --c0: color-mix(in srgb, #d1495b, #fff var(--clair)); --c1: color-mix(in srgb, #2e86ab, #fff var(--clair));
+  --c2: color-mix(in srgb, #e09f3e, #fff var(--clair)); --c3: color-mix(in srgb, #3a9d5d, #fff var(--clair));
+  --c4: color-mix(in srgb, #8e5ac8, #fff var(--clair)); --c5: color-mix(in srgb, #d16ba5, #fff var(--clair));
+  --c6: color-mix(in srgb, #1b998b, #fff var(--clair)); --c7: color-mix(in srgb, #c2662d, #fff var(--clair));
+  --c8: color-mix(in srgb, #5c7cfa, #fff var(--clair)); --c9: color-mix(in srgb, #8d6748, #fff var(--clair));
+  --c10: color-mix(in srgb, #6a994e, #fff var(--clair)); --c11: color-mix(in srgb, #b5179e, #fff var(--clair));
+  --c12: color-mix(in srgb, #7209b7, #fff var(--clair)); --c13: color-mix(in srgb, #a39a1b, #fff var(--clair));
+  --c14: color-mix(in srgb, #264653, #fff var(--clair)); --c15: color-mix(in srgb, #9a031e, #fff var(--clair));
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root {
     --bg: #1b1a18; --panel: #24221f; --ink: #ece7df; --muted: #9b948a; --line: #3a3732;
     --accent: #7fb4dc; --pos: #6cc28f; --neg: #ef8a7f; --ipa-ink: #a8a196;
+    --clair: 42%;
     color-scheme: dark;
   }
-}
-:root[data-theme="dark"] {
-  --bg: #1b1a18; --panel: #24221f; --ink: #ece7df; --muted: #9b948a; --line: #3a3732;
-  --accent: #7fb4dc; --pos: #6cc28f; --neg: #ef8a7f; --ipa-ink: #a8a196;
-  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -69,6 +76,8 @@ main[hidden] { display: none; }
 #editor { max-width: 820px; margin: 0 auto; padding: 32px 24px 80px 8px; }
 .status { position: sticky; bottom: 0; padding: 4px 16px; background: var(--bg); margin: 0; color: var(--muted); font-size: 12px; }
 .status.error { color: var(--neg); }
+/* le navigateur refuse de garder le poème (editeur.js : store.set) */
+body.sans-stockage .status::after { content: " · ce navigateur ne garde rien : exportez votre travail avant de fermer"; color: var(--neg); }
 /* au-dessus du poème, collé en haut quand on fait défiler */
 .retour { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; background: var(--bg); padding: 6px 12px 6px 16px; font-size: 13px; }
 .retour:has(#revenir:not([hidden])) { border-bottom: 1px solid var(--line); }
@@ -117,10 +126,10 @@ button.aide:hover, button.aide[aria-expanded="true"] { color: var(--accent); bor
 #line-info .stats { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 2px; }
 #line-info .stats b { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 500; }
 #line-info .warn { color: var(--neg); }
-/* vers courant cité : seulement quand le poème et l'analyse ne sont pas côte à côte */
-.vers-cite, .vers-nav { display: none; }
+/* vers courant cité, avec ↑/↓ pour passer d'un vers à l'autre */
+.vers-cite { margin: 4px 0 6px; padding-left: 10px; border-left: 3px solid var(--line); font: 16px/1.4 var(--serif); color: var(--ink); }
 .vers-entete { display: flex; align-items: center; gap: 8px; }
-.vers-nav { margin-left: auto; gap: 4px; }
+.vers-nav { display: flex; margin-left: auto; gap: 4px; }
 .vers-nav button { min-width: 36px; padding: 2px 8px; font-size: 16px; line-height: 1.2; }
 .vers-nav button:disabled { opacity: .35; cursor: default; }
 .try { display: flex; gap: 6px; }
@@ -164,18 +173,12 @@ button.aide:hover, button.aide[aria-expanded="true"] { color: var(--accent); bor
 .rep .pairs div { padding: 1px 0; }
 
 /* ---- settings ---- */
-#settings-view, #corpus-view { flex: 1; overflow: auto; }
-body.corpus #corpus-link { border-color: var(--accent); color: var(--accent); }
+#settings-view { flex: 1; overflow: auto; }
 button.poeme-titre { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font: 600 15px var(--serif); color: var(--ink); cursor: pointer;
   text-decoration: underline dotted var(--muted); text-decoration-thickness: 1px; text-underline-offset: 4px; }
 button.poeme-titre.vide { font-style: italic; font-weight: 400; color: var(--muted); }
 button.poeme-titre:hover, button.poeme-titre:focus-visible { text-decoration-style: solid; text-decoration-color: var(--accent); }
-.corpus-liste { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
-.corpus-liste label, .corpus-liste .ligne { display: flex; gap: 8px; align-items: baseline; }
-.corpus-liste .ligne span { flex: 1; }
-.corpus-actions { display: flex; gap: 8px; margin-top: 10px; }
-.corpus-actions input { flex: 1; }
 .settings-wrap { max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
 .settings-top h2 { font: 600 24px var(--serif); margin: 14px 0 4px; }
 .settings-top p { margin: 0 0 18px; }
@@ -296,8 +299,7 @@ button.onglet[aria-selected="true"] { background: var(--bg); border-color: var(-
   .vues button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
   .vue-score { font-variant-numeric: tabular-nums; color: var(--muted); }
   body.settings .vues, body.texte-seul .vues { display: none; }
-  .vers-nav { display: flex; }
-  .vers-cite { display: block; margin: 4px 0 6px; padding-left: 10px; border-left: 3px solid var(--line); font: 17px/1.4 var(--serif); color: var(--ink); }
+  .vers-cite { font-size: 17px; }
 }
 
 /* téléphones : en-tête sur trois lignes courtes, poème plus petit, marges et
@@ -327,6 +329,9 @@ button.onglet[aria-selected="true"] { background: var(--bg); border-color: var(-
   .cm-editor .cm-content .cm-line { padding-left: 1.4em; text-indent: -1.4em; }
   .ipa { font-size: 13px; gap: 8px; }
   .ipa .meta-suite { display: none; }
+  /* la ligne phonétique d'un long vers défile au doigt, au lieu de finir en « … » */
+  .ipa .syls { overflow-x: auto; text-overflow: clip; pointer-events: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .ipa .syls::-webkit-scrollbar { display: none; }
   .cm-apport-gutter .cm-gutterElement { padding: 0 4px 0 6px; }
   .apport-bar { width: 16px; }
   .cm-versions-gutter .cm-gutterElement { padding: 0 4px 0 0; }
@@ -383,7 +388,7 @@ main.page-texte { display: block; flex: 1; min-height: 0; width: 100%; box-sizin
 #avertissement h3 { margin: 0 0 8px; font-size: 16px; }
 #avertissement #avert-texte p { margin: 0 0 8px; }
 .avert-boutons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 14px; }
-.avert-boutons .principal { background: var(--accent); border-color: var(--accent); color: #fff; }
+.avert-boutons .principal { background: var(--accent); border-color: var(--accent); color: var(--bg); }
 
 /* sous le dernier vers : un clic ouvre une ligne pour un nouveau vers
    (editeur.js : initNouveauVers) ; visible au survol, ou toujours un peu

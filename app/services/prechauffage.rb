@@ -71,9 +71,16 @@ module Prechauffage
   # ceux de l'autre worker (limite de 120 demandes par minute et adresse).
   def adresse = "192.0.2.#{(Process.pid % 254) + 1}"
 
+  # Hôte des demandes : un de ceux que l'application accepte (config.hosts ;
+  # « .localhost » en développement), sinon elle les refuse toutes (403) et
+  # rien de la chaîne des demandes n'est chauffé. Aucune liste en production.
+  def hote
+    (Rails.application.config.hosts.grep(String).first || "localhost").delete_prefix(".")
+  end
+
   def demande(chemin, corps)
     Rack::MockRequest.env_for(chemin, method: "POST", input: JSON.generate(corps),
                                       "CONTENT_TYPE" => "application/json", "HTTP_ACCEPT" => "application/json",
-                                      "HTTPS" => "on", "REMOTE_ADDR" => adresse)
+                                      "HTTP_HOST" => hote, "HTTPS" => "on", "REMOTE_ADDR" => adresse)
   end
 end

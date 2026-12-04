@@ -40,9 +40,6 @@
 !/app/assets/builds/.keep
 /public/assets
 
-# Ignore CI service files.
-/.github
-
 # Ignore Kamal files.
 /config/deploy*.yml
 /.kamal
