@@ -912,7 +912,9 @@ function renderLine () {
   } else {
     const f = apports.get(lineNo) || null
     title.textContent = `Vers ${analysis.verses.indexOf(v) + 1}`
-    info.innerHTML = `<div class="stats">
+    // le vers lui-même, cité : sur petit écran le poème n'est pas visible (CSS)
+    const texte = view.state.doc.line(lineNo + 1).text.trim()
+    info.innerHTML = `<div class="vers-cite">${esc(texte)}</div><div class="stats">
         <span><b>${esc(v.count)}</b> syll.</span>
         <span title="tailles des mesures, d’un accent au suivant">mesures <b>${esc(v.signature.join(' + ') || '—')}</b></span>
         <span>rég. <b>${esc(v.regularity)}</b></span>

@@ -117,6 +117,8 @@ button.aide:hover, button.aide[aria-expanded="true"] { color: var(--accent); bor
 #line-info .stats { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 2px; }
 #line-info .stats b { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 500; }
 #line-info .warn { color: var(--neg); }
+/* vers courant cité : seulement quand le poème et l'analyse ne sont pas côte à côte */
+.vers-cite { display: none; }
 .try { display: flex; gap: 6px; }
 .try input { flex: 1; min-width: 0; font: 16px var(--serif); padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
 .try input:focus { outline: none; border-color: var(--accent); }
@@ -290,6 +292,7 @@ button.onglet[aria-selected="true"] { background: var(--bg); border-color: var(-
   .vues button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
   .vue-score { font-variant-numeric: tabular-nums; color: var(--muted); }
   body.settings .vues, body.texte-seul .vues { display: none; }
+  .vers-cite { display: block; margin: 4px 0 6px; padding-left: 10px; border-left: 3px solid var(--line); font: 17px/1.4 var(--serif); color: var(--ink); }
 }
 
 /* téléphones : en-tête sur trois lignes courtes, poème plus petit, marges et
@@ -309,11 +312,14 @@ button.onglet[aria-selected="true"] { background: var(--bg); border-color: var(-
   .bar button:not(.poeme-titre), .bar .btn { padding: 4px 9px; font-size: 15px; }
   #file-controls select { width: 7.6em; }
   .retour { padding: 6px 10px; }
-  #editor { padding: 6px 8px 40px 0; }
-  body.texte-seul #editor { padding-left: 12px; }
+  /* marges alignées sur l'en-tête et « Texte seul » (10px) */
+  #editor { padding: 6px 10px 40px 4px; }
+  body.texte-seul #editor { padding-left: 10px; }
   .cm-editor { font-size: 17px; }
-  /* vers trop long : la suite revient en retrait sous le début */
-  .cm-line { padding-left: 1.4em; text-indent: -1.4em; }
+  /* vers trop long : la suite revient en retrait sous le début ; sélecteur
+     plus précis que le thème de CodeMirror (.cm-line { padding: 0 2px 0 6px }),
+     sinon le retrait négatif rogne le début du vers */
+  .cm-editor .cm-content .cm-line { padding-left: 1.4em; text-indent: -1.4em; }
   .ipa { font-size: 13px; gap: 8px; }
   .ipa .meta-suite { display: none; }
   .cm-apport-gutter .cm-gutterElement { padding: 0 4px 0 6px; }
