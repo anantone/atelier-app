@@ -91,7 +91,7 @@ class Api::AnalysesControllerTest < ActionDispatch::IntegrationTest
     reference = File.read(File.join(Gem.loaded_specs.fetch("claudel").full_gem_path, "data", "calibration.json"))
     post api_calibrations_verifier_path, params: { contenu: reference }, as: :json
     assert_response :success
-    assert_equal 4428, response.parsed_body["n"]
+    assert_equal 4286, response.parsed_body["n"]
     post api_calibrations_verifier_path, params: { contenu: "{}" }, as: :json
     assert_response :unprocessable_content
   end

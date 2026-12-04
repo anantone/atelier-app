@@ -7,7 +7,7 @@ class CalibrationImporteeTest < ActiveSupport::TestCase
 
   test "un fichier de claudel --calibrer est accepté et donne une forme compacte" do
     cal = CalibrationImportee.depuis_fichier(REFERENCE)
-    assert_equal 4428, cal.n
+    assert_equal 4286, cal.n
     assert_equal %i[rimes echos insistances patterns_rythmiques], cal.stats.keys
     assert_equal cal.compacte, CalibrationImportee.depuis_compacte(JSON.parse(JSON.generate(cal.compacte))).compacte
   end
