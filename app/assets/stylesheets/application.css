@@ -319,14 +319,19 @@ button.onglet[aria-selected="true"] { background: var(--bg); border-color: var(-
   .bar button:not(.poeme-titre), .bar .btn { padding: 4px 9px; font-size: 15px; }
   #file-controls select { width: 7.6em; }
   .retour { padding: 6px 10px; }
-  /* marges alignées sur l'en-tête et « Texte seul » (10px) */
+  /* marges alignées sur l'en-tête et le bouton « Texte seul » (10px) */
   #editor { padding: 6px 10px 40px 4px; }
-  body.texte-seul #editor { padding-left: 10px; }
+  /* « Texte seul » : les vers s'alignent sur le libellé du bouton (marge
+     10px + bordure 1px + padding 8px) */
+  body.texte-seul #editor { padding-left: 19px; }
   .cm-editor { font-size: 17px; }
   /* vers trop long : la suite revient en retrait sous le début ; sélecteur
      plus précis que le thème de CodeMirror (.cm-line { padding: 0 2px 0 6px }),
      sinon le retrait négatif rogne le début du vers */
   .cm-editor .cm-content .cm-line { padding-left: 1.4em; text-indent: -1.4em; }
+  /* le texte d'attente (inline-block) hériterait du retrait négatif une
+     seconde fois et déborderait à gauche du champ */
+  .cm-editor .cm-placeholder { text-indent: 0; }
   .ipa { font-size: 13px; gap: 8px; }
   .ipa .meta-suite { display: none; }
   /* la ligne phonétique d'un long vers défile au doigt, au lieu de finir en « … » */
@@ -335,6 +340,12 @@ button.onglet[aria-selected="true"] { background: var(--bg); border-color: var(-
   .cm-apport-gutter .cm-gutterElement { padding: 0 4px 0 6px; }
   .apport-bar { width: 16px; }
   .cm-versions-gutter .cm-gutterElement { padding: 0 4px 0 0; }
+  /* aucun vers n'a de versions gardées : la gouttière ne prend pas de place
+     (editeur.js : majGouttiereVersions) ; CodeMirror impose display: flex
+     !important à la gouttière elle-même, on masque donc ses éléments */
+  #editor.sans-versions .cm-versions-gutter .cm-gutterElement { display: none; }
+  /* un peu d'air entre la barre d'apport et le vers */
+  #editor.sans-versions .cm-apport-gutter .cm-gutterElement { padding-right: 8px; }
   .panel { padding: 12px; }
   .vtable-head, .variant .v-row { grid-template-columns: 1fr 64px 64px; }
   /* iOS agrandit la page sur un champ de moins de 16px */

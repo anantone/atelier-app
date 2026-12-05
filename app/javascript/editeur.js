@@ -1154,7 +1154,16 @@ function updateHot () {
 // variants
 // ---------------------------------------------------------------------------
 
-function saveVariants () { store.set('variants', Object.fromEntries(variants)); marquerModifie() }
+function saveVariants () { store.set('variants', Object.fromEntries(variants)); marquerModifie(); majGouttiereVersions() }
+
+// Sur téléphone, la gouttière des versions ne prend de place que si un vers
+// en a gardé (application.css : #editor.sans-versions) ; un poème neuf
+// commence ainsi juste après la barre d'apport
+function majGouttiereVersions () {
+  const doc = view.state.doc
+  const avec = [...variants].some(([n, liste]) => n < doc.lines && liste.some(t => t !== doc.line(n + 1).text))
+  $('#editor').classList.toggle('sans-versions', !avec)
+}
 
 function keepVariant () {
   const lineNo = cursorLine()
@@ -1262,6 +1271,7 @@ const view = new EditorView({
           marquerModifie()
           normaliserNFC(update.state) // corrige au tour suivant ; l'analyse est retardée
           remapVariants(update)
+          majGouttiereVersions()
           store.set('doc', update.state.doc.toString())
           if (!ligneVideSeule) scheduleAnalysis()
         }
@@ -1284,6 +1294,7 @@ const view = new EditorView({
     ]
   })
 })
+majGouttiereVersions()
 
 // ---------------------------------------------------------------------------
 // controls
