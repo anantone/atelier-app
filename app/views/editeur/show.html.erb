@@ -1,4 +1,8 @@
 <% content_for :editeur do %>
+  <%# Turbo ne garde ni ne restaure cette page (son état est dans editeur.js) :
+      une visite qui y revient la recharge. %>
+  <meta name="turbo-cache-control" content="no-cache">
+  <meta name="turbo-visit-control" content="reload">
   <%# Règle de surlignage posée par editeur.js : elle porte le nonce de la CSP. %>
   <style id="hot-style" nonce="<%= content_security_policy_nonce %>"></style>
   <%= javascript_include_tag "editeur", type: "module" %>

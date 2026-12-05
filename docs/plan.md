@@ -18,7 +18,10 @@ débit, page de confidentialité).
 - **Pile** : Rails 8 (Puma, SQLite, Solid Queue / Cache / Cable, Propshaft),
   JavaScript construit par esbuild (`jsbundling-rails`) : l'éditeur
   CodeMirror 6 du prototype est repris presque tel quel. Pas de Turbo ni de
-  Stimulus : l'éditeur est une seule page JavaScript.
+  Stimulus : l'éditeur est une seule page JavaScript. Depuis le 2026-12-05,
+  Turbo est chargé sur toutes les pages pour une application Android
+  (Hotwire Native), qui en a besoin, mais coupé dans l'éditeur ; pas de
+  Stimulus.
 - **Gems** : `scansion` (~> 4.0) et `claudel` (~> 0.2), publiées sur
   rubygems.org (depuis le 2026-11-30 ; auparavant par chemin vers
   `../poems/ruby/gems/…`).

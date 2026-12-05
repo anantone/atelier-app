@@ -9,6 +9,9 @@ Rails.application.routes.draw do
   get "a-propos" => "pages#a_propos", as: :a_propos
   get "confidentialite" => "pages#confidentialite", as: :confidentialite
 
+  # Application Android (Hotwire Native) : configuration des chemins.
+  get "configurations/android_v1" => "configurations#android", defaults: { format: :json }
+
   namespace :api do
     post "analyse" => "analyses#analyse"
     post "apport" => "analyses#apport"

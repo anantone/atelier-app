@@ -11,6 +11,10 @@ gem "puma", ">= 5.0"
 # Bundle and transpile JavaScript [https://github.com/rails/jsbundling-rails]
 gem "jsbundling-rails"
 
+# hotwire_native_app? (application Android Hotwire Native) ; le JS de Turbo
+# vient de npm (@hotwired/turbo), empaqueté par esbuild avec application.js.
+gem "turbo-rails"
+
 # Windows does not include zoneinfo files, so bundle the tzinfo-data gem
 gem "tzinfo-data", platforms: %i[ windows jruby ]
 

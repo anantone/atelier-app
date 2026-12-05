@@ -22,8 +22,25 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_select "mark", cles.count { |cle| mentions[cle].blank? }
   end
 
-  test "les pages fixes ne chargent pas l'éditeur" do
+  test "les pages fixes ne chargent pas l'éditeur, seulement Turbo" do
     get a_propos_path
-    assert_select "script", false
+    assert_select "script[src*='editeur']", false
+    assert_select "script[src*='application']"
+    assert_select "body[data-turbo]", false
+  end
+
+  test "application Android : pas d'entête web, la barre native en tient lieu" do
+    get a_propos_path
+    assert_select "header.bar"
+    get a_propos_path, headers: { "User-Agent" => "Mozilla/5.0 (Linux; Android 14) Chrome/131.0 Mobile Hotwire Native Android/1.4.0" }
+    assert_select "header.bar", false
+    assert_select "body.natif"
+  end
+
+  test "l'éditeur coupe Turbo et se recharge quand une visite y revient" do
+    get root_path
+    assert_select "body[data-turbo='false']"
+    assert_select "meta[name='turbo-visit-control'][content='reload']"
+    assert_select "body.natif", false
   end
 end

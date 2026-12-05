@@ -18,9 +18,12 @@
 
     <%= stylesheet_link_tag :app %>
     <%= yield :editeur %>
+    <%= javascript_include_tag "application", type: "module" %>
   </head>
 
-  <body>
+  <%# natif : l'application Android (Hotwire Native), qui a sa propre barre de titre.
+      Turbo coupé dans l'éditeur, qui route lui-même par #reglages (hashchange). %>
+  <body<%= ' class="natif"'.html_safe if hotwire_native_app? %><%= ' data-turbo="false"'.html_safe if content_for?(:editeur) %>>
     <%= yield %>
   </body>
 </html>

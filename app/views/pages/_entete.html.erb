@@ -1,8 +1,12 @@
+<%# Dans l'application Android, la barre native (titre, retour) en tient lieu. %>
+<% unless hotwire_native_app? %>
+<%# vers l'éditeur : un chargement ordinaire (Turbo le rechargerait de toute façon) %>
 <header class="bar">
-  <h1><a href="<%= root_path %>">Atelier</a></h1>
-  <a class="btn" href="<%= root_path %>">← Retour à l'éditeur</a>
+  <h1><a href="<%= root_path %>" data-turbo="false">Atelier</a></h1>
+  <a class="btn" href="<%= root_path %>" data-turbo="false">← Retour à l'éditeur</a>
   <nav class="pages-liens">
     <a href="<%= a_propos_path %>">À propos</a> ·
     <a href="<%= confidentialite_path %>">Confidentialité</a>
   </nav>
 </header>
+<% end %>
