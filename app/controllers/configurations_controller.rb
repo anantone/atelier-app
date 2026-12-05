@@ -5,8 +5,9 @@
 # lit celle-ci à chaque lancement. Le fichier : config/hotwire/android_v1.json.
 # - .* : écran web ordinaire ;
 # - / (l'éditeur) : sans « tirer pour recharger » (on y fait défiler le poème),
-#   et y revenir vide la pile au lieu d'empiler un second éditeur ;
-# - pages fixes : en fenêtre modale, fermée par le bouton natif.
+#   et y revenir vide la pile au lieu d'empiler un second éditeur.
+# Les pages fixes n'y sont pas : l'application les ouvre dans un écran à part
+# (PageActivity), pour ne pas faire quitter l'éditeur à sa WebView.
 class ConfigurationsController < ApplicationController
   FICHIER_ANDROID = Rails.root.join("config/hotwire/android_v1.json")
 

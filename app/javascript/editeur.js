@@ -4,6 +4,7 @@ import {
 } from '@codemirror/view'
 import { history, defaultKeymap, historyKeymap } from '@codemirror/commands'
 import { exporterTravail, lireTravail, rapportTexte } from './travail.js'
+import { pont } from './pont_natif.js'
 
 // ---------------------------------------------------------------------------
 // settings & persistence
@@ -1975,6 +1976,9 @@ function decoder (octets) {
 }
 
 function telecharger (contenu, nom, type) {
+  // Application Android : une WebView ignore le téléchargement d'un blob ;
+  // l'application reçoit le texte et propose de le partager ou l'enregistrer.
+  if (pont.envoyer('exporter', 'partager', { nom, type, contenu })) return
   const blob = new Blob([contenu], { type: type + ';charset=utf-8' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob); a.download = nom; a.click()

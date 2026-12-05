@@ -2,7 +2,9 @@
   "settings": {},
   "rules": [
     {
-      "patterns": [".*"],
+      "patterns": [
+        ".*"
+      ],
       "properties": {
         "context": "default",
         "uri": "hotwire://fragment/web",
@@ -10,16 +12,11 @@
       }
     },
     {
-      "patterns": ["^/$"],
+      "patterns": [
+        "^/$"
+      ],
       "properties": {
         "presentation": "clear_all",
-        "pull_to_refresh_enabled": false
-      }
-    },
-    {
-      "patterns": ["^/a-propos$", "^/confidentialite$"],
-      "properties": {
-        "context": "modal",
         "pull_to_refresh_enabled": false
       }
     }
