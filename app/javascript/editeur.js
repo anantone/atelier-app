@@ -2138,6 +2138,26 @@ async function avantDeQuitter (action) {
   return reponse === 'exporter' || reponse === 'continuer'
 }
 
+// Application Android : le bouton retour ferme d'abord ce qui est ouvert dans
+// la page, une chose à la fois, et ne quitte l'application que s'il n'y a
+// rien (AtelierWebFragment l'appelle ; vrai si la page s'en est chargée).
+// « Texte seul » est un mode d'affichage, pas une vue ouverte : il reste.
+function retourNatif () {
+  const boite = $('#avertissement')
+  if (boite.open) { boite.close(); return true } // returnValue vide : 'annuler'
+  if (edition) { fermerLecture(false, { rendreLeFocus: false }); return true }
+  const bulle = $('#aide-lecture-texte')
+  if (!bulle.hidden) {
+    bulle.hidden = true
+    $('#aide-lecture').setAttribute('aria-expanded', 'false')
+    return true
+  }
+  if (location.hash === '#reglages') { location.hash = ''; return true }
+  if (document.body.classList.contains('vue-analyse')) { montrerVue(false); return true }
+  return false
+}
+window.retourNatif = retourNatif
+
 // Boîte d'avertissement (#avertissement) : 'exporter', 'continuer' ou
 // 'annuler' (Échap, ou fermeture).
 function demander (lignes, { exporter }) {

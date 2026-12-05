@@ -4,8 +4,11 @@
 # écran pour quelle adresse. L'application en garde une copie (ses assets) et
 # lit celle-ci à chaque lancement. Le fichier : config/hotwire/android_v1.json.
 # - .* : écran web ordinaire ;
-# - / (l'éditeur) : sans « tirer pour recharger » (on y fait défiler le poème),
-#   et y revenir vide la pile au lieu d'empiler un second éditeur.
+# - / (l'éditeur ; chemin vide aussi, celui de l'adresse de départ) : sans
+#   « tirer pour recharger » (on y fait défiler le poème), et y revenir vide
+#   la pile au lieu d'empiler un second éditeur ; sans la barre native
+#   (« barre_native » : false, clé lue par AtelierWebFragment), la page a
+#   déjà la sienne.
 # Les pages fixes n'y sont pas : l'application les ouvre dans un écran à part
 # (PageActivity), pour ne pas faire quitter l'éditeur à sa WebView.
 class ConfigurationsController < ApplicationController

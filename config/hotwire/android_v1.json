@@ -13,11 +13,12 @@
     },
     {
       "patterns": [
-        "^/$"
+        "^/?$"
       ],
       "properties": {
         "presentation": "clear_all",
-        "pull_to_refresh_enabled": false
+        "pull_to_refresh_enabled": false,
+        "barre_native": false
       }
     }
   ]

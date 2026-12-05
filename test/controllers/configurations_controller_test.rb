@@ -8,7 +8,10 @@ class ConfigurationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal "application/json", response.media_type
     regles = response.parsed_body["rules"]
-    editeur = regles.find { |r| r["patterns"] == [ "^/$" ] }
+    # « ^/?$ » : l'adresse de départ de l'application n'a pas de « / » final,
+    # son chemin est vide
+    editeur = regles.find { |r| r["patterns"] == [ "^/?$" ] }
     assert_equal false, editeur.dig("properties", "pull_to_refresh_enabled")
+    assert_equal false, editeur.dig("properties", "barre_native")
   end
 end
