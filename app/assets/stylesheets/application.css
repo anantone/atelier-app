@@ -53,8 +53,6 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .bar h1 { font: 600 18px var(--serif); margin: 0; letter-spacing: .02em; }
 .bar h1 a { color: inherit; text-decoration: none; }
-/* application Android : son titre est dans la barre native */
-body.natif .bar > h1 { display: none; }
 /* application Android : pas de reflet gris au toucher (une page web), mais
    un bouton enfoncé le montre ; pas de sélection du texte des commandes à
    l'appui long */
@@ -320,6 +318,11 @@ button.onglet[aria-selected="true"] { background: var(--bg); border-color: var(-
   #file-controls { display: contents; }
   .bar > h1 { order: 0; }
   .bar .poeme-titre { order: 1; flex: 1 1 0; min-width: 0; text-align: left; }
+  /* serrés sur une ligne, un filet les sépare (au-delà, l'espace suffit) :
+     dessiné, pas un « | » (le poème en a pour les fins de groupe) ;
+     inline-block, sans quoi le soulignement du bouton le traverserait */
+  .bar .poeme-titre::before { content: ''; display: inline-block; width: 1px; height: .95em;
+    margin-right: 10px; vertical-align: -.12em; background: var(--muted); opacity: .45; }
   .bar::before { content: ''; order: 2; flex-basis: 100%; margin-top: -6px; }
   .bar > :not(h1), #file-controls > :not(.poeme-titre) { order: 3; }
   /* réglages : les contrôles du poème, masqués, ne gardent pas leur place */
