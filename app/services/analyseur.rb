@@ -43,7 +43,7 @@ class Analyseur
 
   INFOS_CALIBRATION = {
     "reference" => { label: "Contemporain (2012–2026)",
-                     corpus: "trois revues en ligne (Lichen, Recours au poème, Ce qui reste) : 1 327 auteurs, " \
+                     corpus: "diverses revues en ligne : 1 327 auteurs, " \
                              "20 poèmes au plus par auteur",
                      unit: "poèmes" },
     "moderne" => { label: "Moderne, vers libre (1890–1928)",
@@ -174,6 +174,7 @@ class Analyseur
         next { text: cand, empty: true } if verses.empty?
 
         texts = verses.map(&:last)
+        verifier_portee(texts)
         mode = resoudre_mode(req.mode, texts)
         poem = Claudel.analyser(texts, mode: mode, registre: registre(req, mode),
                                        transcriptions: imposees(req, texts))
@@ -284,6 +285,7 @@ class Analyseur
     end
 
     texts = verses.map(&:last)
+    verifier_portee(texts)
     mode = resoudre_mode(req.mode, texts)
     lues = imposees(req, texts)
     poem = Claudel.analyser(texts, mode: mode, registre: registre(req, mode), transcriptions: lues)
@@ -328,6 +330,13 @@ class Analyseur
       [ i, lue ] if lue
     end.to_h
   end
+
+  # Refuse le poème que claudel ne sait pas évaluer (mots soudés) avant toute
+  # scansion : la vérification ne lit que le texte, alors que la détection
+  # du régime phonétise déjà chaque vers. Claudel.score la refait ensuite sur
+  # les analyses, pour rien de plus.
+  # @raise [Claudel::HorsDePortee] réponse 422 (Api::BaseController)
+  def verifier_portee(texts) = Claudel::Portee.verifier(texts)
 
   def resoudre_mode(demande, texts)
     demande == "auto" ? Scansion.detecter_mode(texts) : demande.to_sym

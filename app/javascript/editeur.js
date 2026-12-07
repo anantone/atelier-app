@@ -1709,8 +1709,36 @@ function initSeparateur () {
   window.addEventListener('resize', () => { if (settings.largeurPanneau) poserLargeur(settings.largeurPanneau, false) })
 }
 
+// Titre du poème centré sur le texte du poème (la colonne des vers, gouttières
+// exclues), pas sur l'en-tête : la grille de .bar-haut le centre sur l'en-tête,
+// on le décale ensuite (--decalage-titre), sans jamais le pousser sur
+// « Atelier » (le lien : le h1 s'étire sur sa colonne) ni sur Réglages. Poème masqué (réglages, vue Analyse) : centré
+// sur l'en-tête. Téléphones : le CSS ignore le décalage.
+function centrerTitre () {
+  const titre = $('#poeme-titre')
+  const texte = $('.cm-content')
+  titre.style.removeProperty('--decalage-titre')
+  const zone = texte?.getBoundingClientRect()
+  if (!zone || !zone.width) return
+  const t = titre.getBoundingClientRect()
+  const gauche = $('#home').getBoundingClientRect().right + 20
+  const droite = $('.bar-liens').getBoundingClientRect().left - 20
+  const voulu = (zone.left + zone.right) / 2 - (t.left + t.right) / 2
+  const decalage = Math.min(Math.max(voulu, gauche - t.left), droite - t.right)
+  if (Math.abs(decalage) >= 1) titre.style.setProperty('--decalage-titre', Math.round(decalage) + 'px')
+}
+
+function initCentrageTitre () {
+  // taille du titre, de l'en-tête, du volet et de la colonne du poème : couvre
+  // fenêtre, séparateur, largeur mesurée du poème, Texte seul, changement de
+  // vue ; le décalage (translate) ne change aucune taille, donc pas de boucle
+  const obs = new ResizeObserver(() => centrerTitre())
+  for (const el of [$('#poeme-titre'), $('.bar-haut'), $('.editor-pane'), $('.cm-content')]) if (el) obs.observe(el)
+}
+
 function initControls () {
   initSeparateur()
+  initCentrageTitre()
   initNouveauVers()
   initOnglets()
   $('#vues').addEventListener('click', e => {
@@ -2041,7 +2069,24 @@ function chargerTravail (t) {
 
 function renderPoemeTitre () {
   const el = $('#poeme-titre')
-  el.textContent = poeme.titre || 'Sans titre'
+  // « Titre — Auteur » (les exemples) : l'auteur à part, que le CSS passe à
+  // la ligne sur téléphone ; on coupe au dernier tiret, le titre peut en avoir
+  const texte = poeme.titre || 'Sans titre'
+  const coupe = texte.lastIndexOf(' — ')
+  el.replaceChildren()
+  const span = (classe, contenu) => {
+    const s = document.createElement('span')
+    s.className = classe
+    s.textContent = contenu
+    el.append(s)
+  }
+  if (coupe > 0 && coupe + 3 < texte.length) {
+    span('titre-oeuvre', texte.slice(0, coupe))
+    span('titre-tiret', ' — ')
+    span('titre-auteur', texte.slice(coupe + 3))
+  } else {
+    span('titre-oeuvre', texte)
+  }
   el.classList.toggle('vide', !poeme.titre)
   el.title = 'Renommer le poème (gardé dans ce navigateur seulement)'
 }

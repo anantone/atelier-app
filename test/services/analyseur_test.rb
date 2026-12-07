@@ -114,6 +114,27 @@ class AnalyseurTest < ActiveSupport::TestCase
     end
   end
 
+  # Mots soudés : claudel refuse le poème (422). Le refus vient avant toute
+  # scansion, détection du régime comprise : aucun vers n'entre dans le cache
+  # des lignes de scansion.
+  test "poème en mots soudés : refusé avant toute scansion, à l'analyse comme à l'essai de versions" do
+    soude = [ "Dormirdanstonlitlongtemps jenrêvedepuisdesnuits", "Depuisquelquetempsjenrêve toujours" ]
+    ancien = Scansion.cache_lignes
+    Scansion.cache_lignes = cache = Scansion::CacheLignes.new(max: 100)
+    analyseur = Analyseur.new
+    erreur = assert_raises(Claudel::HorsDePortee) { analyseur.analyser(requete(soude)) }
+    assert_match(/mots soudés \(3 mots/, erreur.message)
+    assert_raises(Claudel::HorsDePortee) do
+      analyseur.variantes(RequeteAnalyse.new({ "lines" => soude, "line" => 1,
+                                               "candidates" => [ "Depuisquelquetempsjenrêve encore" ] }, variantes: true))
+    end
+    assert_equal 0, cache.size
+    analyseur.analyser(requete(POEME)) # témoin : un poème lu remplit ce cache
+    assert_operator cache.size, :>, 0
+  ensure
+    Scansion.cache_lignes = ancien
+  end
+
   test "nombres en chiffres : lus en lettres, sons rattachés aux chiffres, vers inchangé" do
     vers = "Le soir de mes 41 ans"
     v = Analyseur.instance.analyser(requete([ vers ]))[:verses].first
