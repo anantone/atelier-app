@@ -2,7 +2,7 @@
 #
 # Un exemple : titre, auteur, texte (un vers par ligne, une ligne vide entre
 # les strophes), calibration (le corpus auquel le comparer : classique pour le
-# vers mesuré, Malherbə, XVIIe–XXe s. ; moderne pour le vers libre 1890–1928 ;
+# vers mesuré du domaine public ; moderne pour le vers libre de poètes nés de 1840 à 1919 ;
 # reference pour la poésie contemporaine) ; facultatifs : mode (auto,
 # classique, contemporain ; auto par défaut, comme les calibrations), source. Choisir un exemple règle le régime et la
 # calibration de l'éditeur sur les siens.

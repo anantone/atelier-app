@@ -125,8 +125,9 @@ const saveImportees = () => store.set('calibrations-importees', importees)
 const importeeChoisie = () => importees.find(c => c.key === settings.calibration)
 
 let calibrations = [ // replaced by GET /api/calibrations
-  { key: 'reference', label: 'Contemporain (2012–2026)' }, { key: 'moderne', label: 'Moderne, vers libre (1890–1928)' },
-  { key: 'classique', label: 'Classique (Malherbə)' }
+  { key: 'reference', label: 'Contemporain (nés depuis 1920)' },
+  { key: 'moderne', label: 'Moderne, vers libre (nés 1840–1919)' },
+  { key: 'classique', label: 'Classique, vers mesuré' }
 ]
 
 // The analysis frame (what the settings page decides). A reference score is
@@ -1538,7 +1539,7 @@ function renderCalibrationChoices () {
   const auto = {
     key: 'auto',
     label: 'Selon le régime' + (analysis && analysis.calibration ? ` (ici : ${calLabel(analysis.calibration)})` : ''),
-    corpus: 'vers classique : Malherbə ; autre : contemporain (2012–2026). Le vers libre moderne se choisit à la main.'
+    corpus: 'vers mesuré : classique ; autre : contemporain. Le vers libre moderne se choisit à la main.'
   }
   const opts = [auto, ...toutesCalibrations(), { key: 'none', label: 'Aucune', corpus: 'densités brutes, non comparables d\'un critère à l\'autre' }]
   $('#calibration-choices').innerHTML = opts.map(c => `<label class="choice">

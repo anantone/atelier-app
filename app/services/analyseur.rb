@@ -42,18 +42,18 @@ class Analyseur
   }.freeze
 
   INFOS_CALIBRATION = {
-    "reference" => { label: "Contemporain (2012–2026)",
-                     corpus: "diverses revues en ligne : 1 327 auteurs, " \
-                             "20 poèmes au plus par auteur",
-                     unit: "poèmes" },
-    "moderne" => { label: "Moderne, vers libre (1890–1928)",
-                   corpus: "vers libre du domaine public (Wikisource), surtout symboliste : Krysinska, Kahn, " \
-                           "Laforgue, Apollinaire, Éluard… 17 auteurs, 30 poèmes au plus par auteur",
-                   unit: "poèmes" },
-    "classique" => { label: "Classique (Malherbə)",
-                     corpus: "corpus Malherbə (Caen, CC BY-NC-SA), XVIIe–XXe s. : poèmes de 4 à 200 vers, " \
-                             "30 au plus par auteur",
-                     unit: "poèmes" }
+    "reference" => { label: "Contemporain (nés depuis 1920)",
+                     corpus: "vers libre de poètes nés depuis 1920 ou d'âge inconnu : diverses revues en ligne " \
+                             "(2012–2026) et recueils, 2 714 auteurs",
+                     unit: "poèmes ou morceaux" },
+    "moderne" => { label: "Moderne, vers libre (nés 1840–1919)",
+                   corpus: "vers libre de poètes nés de 1840 à 1919, du symbolisme (Krysinska, Kahn, Laforgue, " \
+                           "Apollinaire…) à l'après-guerre : 216 auteurs",
+                   unit: "poèmes ou morceaux" },
+    "classique" => { label: "Classique, vers mesuré",
+                     corpus: "vers mesuré ou rimé du domaine public, XVIe–XXe s., théâtre compris : corpus Malherbə " \
+                             "(Caen, CC BY-NC-SA) et Wikisource (CC BY-SA), 562 auteurs",
+                     unit: "poèmes ou morceaux" }
   }.freeze
 
   # « auto » : la calibration du régime détecté (CALIBRATION_PAR_REGIME).
@@ -61,10 +61,10 @@ class Analyseur
   # (CalibrationImportee), jamais gardée sur le serveur.
   CALIBRATIONS = (%w[auto] + FICHIERS_CALIBRATION.keys + %w[none importee]).freeze
 
-  # Calibration « auto » : le vers classique se compare au corpus Malherbə,
-  # tout autre au corpus contemporain. La calibration moderne (vers libre
-  # 1890–1928) ne se choisit qu'à la main : rien dans le texte ne distingue
-  # son époque.
+  # Calibration « auto » : le vers mesuré se compare au corpus classique,
+  # tout autre au corpus contemporain. La calibration moderne (vers libre de
+  # poètes nés de 1840 à 1919) ne se choisit qu'à la main : rien dans le texte
+  # ne distingue son époque.
   CALIBRATION_PAR_REGIME = { classique: "classique", contemporain: "reference" }.freeze
   REPETITIONS_MAX = 80
 
