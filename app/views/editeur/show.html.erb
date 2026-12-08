@@ -24,6 +24,14 @@
         <button id="nouveau" type="button" title="Commencer un nouveau poème">Nouveau</button>
         <button id="ouvrir" type="button" title="Ouvrir un poème (.txt) ou un travail exporté (.json)">Ouvrir…</button>
         <input id="fichier" type="file" accept=".txt,.json,text/plain,application/json" hidden>
+        <% if Rails.env.local? %>
+          <%# développement : les poèmes d'un dossier de poems/ (LaboController#dossier) %>
+          <select id="dossier" title="Ouvrir les poèmes d'un dossier de poems/" aria-label="Dossier">
+            <option value="">Dossier…</option>
+          </select>
+          <button id="ranger" type="button" hidden
+                  title="Ranger les exports du dossier de téléchargements dans ce recueil (travail/, revus/, suivi.md) : lab/recueils/ranger_exports.rb">Ranger</button>
+        <% end %>
         <select id="exemples" title="Charger un poème d'exemple" aria-label="Exemples">
           <option value="">Exemples…</option>
         </select>
@@ -55,9 +63,9 @@
         <button type="button" id="texte-seul" class="bascule" aria-pressed="false">Texte seul</button>
         <button type="button" id="revenir" class="link" hidden></button>
         <button type="button" id="aide-lecture" class="aide" aria-expanded="false" aria-controls="aide-lecture-texte"
-                aria-label="Aide : corriger la lecture" title="Lecture : le crayon au bout de la ligne phonétique (ou Alt+L) pour la corriger ; un clic sur une syllabe l’accentue, entre deux syllabes coupe le groupe.">?</button>
+                aria-label="Aide : corriger la lecture" title="Lecture : un double-clic sur la ligne phonétique (à côté des syllabes), le crayon à son bout ou Alt+L pour la corriger ; un clic sur une syllabe l’accentue, entre deux syllabes coupe le groupe.">?</button>
         <div id="aide-lecture-texte" class="aide-bulle small" role="note" hidden>
-          Lecture : <svg class="icone-texte" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="crayon"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg> au bout de la ligne phonétique (ou Alt+L) pour la corriger ; un clic sur une syllabe
+          Lecture : un double-clic sur la ligne phonétique (à côté des syllabes), <svg class="icone-texte" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="crayon"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg> à son bout ou Alt+L pour la corriger ; un clic sur une syllabe
           l'accentue, entre deux syllabes coupe le groupe.
         </div>
       </div>

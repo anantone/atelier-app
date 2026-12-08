@@ -21,8 +21,14 @@ Rails.application.routes.draw do
     get "exemples" => "analyses#exemples"
   end
 
-  # Développement : envoyer un travail corrigé au laboratoire (poems/lab).
-  post "labo/corrections" => "labo#corrections" if Rails.env.local?
+  # Développement : envoyer un travail corrigé au laboratoire (poems/lab), et
+  # ouvrir les poèmes d'un dossier de poems/ et y ranger les exports (« Dossier… »).
+  if Rails.env.local?
+    post "labo/corrections" => "labo#corrections"
+    get "labo/dossier" => "labo#dossier"
+    get "labo/fichier" => "labo#fichier"
+    post "labo/ranger" => "labo#ranger"
+  end
 
   # Santé de l'application (load balancers, supervision).
   get "up" => "rails/health#show", as: :rails_health_check

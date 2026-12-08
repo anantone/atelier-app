@@ -66,6 +66,8 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .bar-haut .poeme-titre { justify-self: center; font-size: 19px; translate: var(--decalage-titre, 0); }
 .bar-liens { display: flex; gap: 8px; justify-self: end; }
 .bar-bas button, .bar-bas select { font-size: 14px; }
+/* « Dossier… » (développement) : largeur réglée sur le nom choisi (editeur.js, largeurDossier) */
+#dossier { max-width: 100%; }
 /* application Android : pas de reflet gris au toucher (une page web), mais
    un bouton enfoncé le montre ; pas de sélection du texte des commandes à
    l'appui long */
@@ -268,6 +270,7 @@ button.onglet[aria-selected="true"] { background: var(--bg); border-color: var(-
 .ipa .syls { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ipa .meta { flex: none; margin-left: auto; }
 .ipa .ph, .ipa .syl, .ipa .meta, .ipa .sep, .ipa .gsep { pointer-events: auto; }
+.ipa:not(.edition) { pointer-events: auto; user-select: none; } /* double-clic : corriger la lecture */
 /* accents et groupes se corrigent d'un clic sur la ligne phonétique */
 .ipa .syl, .ipa .sep, .ipa .gsep { cursor: pointer; }
 .ipa .sep:hover, .ipa .gsep:hover { opacity: 1; color: var(--accent); }
@@ -291,6 +294,7 @@ button.onglet[aria-selected="true"] { background: var(--bg); border-color: var(-
 .ipa .gsep.cesure:not([data-coupe]) { cursor: default; }
 .ipa .meta { font: 12px var(--sans); color: var(--muted); font-variant-numeric: tabular-nums; }
 .ipa .meta.warn { color: var(--neg); }
+.ipa.serre .meta-suite, .ipa.tres-serre .meta:not(.warn) { display: none; }
 
 /* gutter: number of other versions kept for a line */
 .cm-editor .cm-gutters { background: transparent; border: 0; }

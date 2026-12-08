@@ -316,7 +316,10 @@ class IpaMarker {
   eq (o) { return o.gen === this.gen && o.vi === this.vi && o.left === this.left && o.top === this.top && o.width === this.width }
   draw () { const el = renderIpa(this.vi); this.place(el); return el }
   update (dom, prev) { if (prev.gen !== this.gen || prev.vi !== this.vi) return false; this.place(dom); return true }
-  place (el) { el.style.left = this.left + 'px'; el.style.top = this.top + 'px'; el.style.width = this.width + 'px' }
+  place (el) {
+    el.style.left = this.left + 'px'; el.style.top = this.top + 'px'; el.style.width = this.width + 'px'
+    requestAnimationFrame(() => serrerIpa(el))
+  }
 }
 
 const ipaLayer = layer({
@@ -345,6 +348,21 @@ const ipaLayer = layer({
 
 function colorKeys () { return [...colorMaps.sons.entries(), ...colorMaps.rimes.entries()].flat() }
 
+// Ligne phonétique trop longue pour sa place : les syllabes passent avant les
+// chiffres du vers, qu'on retrouve dans le panneau « Vers ». D'abord sans
+// mesures ni régularité (comme sur un téléphone), puis sans le compte, sauf
+// s'il porte un avertissement (⚠).
+function serrerIpa (el) {
+  const syls = el.querySelector('.syls')
+  if (!syls || !el.isConnected) return
+  el.classList.remove('serre', 'tres-serre')
+  // téléphone : les syllabes défilent, la ligne n'est pas coupée (CSS)
+  if (getComputedStyle(syls).overflowX !== 'hidden') return
+  const deborde = () => syls.scrollWidth > syls.clientWidth + 1
+  if (deborde()) el.classList.add('serre')
+  if (deborde()) el.classList.add('tres-serre')
+}
+
 function renderIpa (vi) {
   const v = analysis.verses[vi]
   const root = document.createElement('div'); root.className = 'ipa'
@@ -365,6 +383,7 @@ function renderIpa (vi) {
     root.append(champ, retablir)
     return root
   }
+  root.dataset.vers = vi // double-clic : corriger la lecture
   const syls = document.createElement('span'); syls.className = 'syls'
   const classique = analysis.mode === 'classique'
   v.syllables.forEach((s, si) => {
@@ -432,7 +451,7 @@ function renderIpa (vi) {
   const editer = document.createElement('button')
   editer.type = 'button'; editer.className = 'editer-lecture' + (v.impose ? ' impose' : ''); editer.innerHTML = icone('crayon')
   editer.dataset.lecture = vi
-  editer.title = (v.impose ? 'Lecture corrigée à la main — la modifier' : 'Corriger la lecture') + ' (Alt+L)'
+  editer.title = (v.impose ? 'Lecture corrigée à la main — la modifier' : 'Corriger la lecture') + ' (Alt+L, ou double-clic à côté des syllabes)'
   editer.setAttribute('aria-label', editer.title)
   root.append(syls, editer, meta)
   return root
@@ -1920,22 +1939,109 @@ function initControls () {
     e.target.value = ''
     if (!f) return
     if (f.size > 256 * 1024) { setStatus('Fichier trop gros pour un poème (256 Ko au plus).', true); return }
-    const contenu = decoder(await f.arrayBuffer())
-    if (/\.json$/i.test(f.name) || contenu.trimStart().startsWith('{')) {
+    await ouvrirContenu(f.name, decoder(await f.arrayBuffer()))
+  })
+  // Un poème (.txt, titre : le nom du fichier) ou un travail exporté (.json),
+  // par « Ouvrir… » ou « Dossier… ». Faux si rien n'a été ouvert.
+  async function ouvrirContenu (nom, contenu) {
+    if (/\.json$/i.test(nom) || contenu.trimStart().startsWith('{')) {
       let travail
-      try { travail = lireTravail(contenu) } catch (err) { setStatus('Fichier refusé : ' + err.message, true); return }
-      if (!await avantDeQuitter('remplacer')) return
+      try { travail = lireTravail(contenu) } catch (err) { setStatus('Fichier refusé : ' + err.message, true); return false }
+      if (!await avantDeQuitter('remplacer')) return false
       oublierMisDeCote()
       chargerTravail(travail)
       definirEtat({ exemple: null, modifie: false })
-      return
+      return true
     }
-    if (!await avantDeQuitter('remplacer')) return
+    if (!await avantDeQuitter('remplacer')) return false
     oublierMisDeCote()
     const texte = contenu.replace(/\r\n?/g, '\n').normalize('NFC')
-    chargerTexte(texte, {}, { titre: f.name.replace(/\.[^.]*$/, '') })
+    chargerTexte(texte, {}, { titre: nom.replace(/\.[^.]*$/, '') })
     definirEtat({ exemple: null, modifie: false })
-  })
+    return true
+  }
+
+  // ---- « Dossier… » (développement : LaboController#dossier, #fichier) ----
+  // Les poèmes d'un dossier de poems/, à ouvrir un à un comme par « Ouvrir… ».
+  // Le dossier est gardé dans ce navigateur ; ✓ : copie dans ../revus/.
+  const selDossier = $('#dossier')
+  if (selDossier) {
+    const CHOISIR = '\u0001choisir'; const RECHARGER = '\u0001recharger'
+    let dossier = store.get('dossier', '')
+    let ouvert = store.get('dossier-fichier', '')
+    const remplir = (fichiers) => {
+      selDossier.replaceChildren(new Option(dossier ? `Dossier : ${dossier.split('/').pop()}` : 'Dossier…', ''))
+      for (const f of fichiers) selDossier.append(new Option((f.revu ? '✓ ' : '\u2003') + f.nom, f.nom))
+      if (dossier) selDossier.append(new Option('↻ Recharger la liste', RECHARGER))
+      selDossier.append(new Option(dossier ? 'Choisir un autre dossier…' : 'Choisir un dossier…', CHOISIR))
+      selDossier.title = dossier ? `${dossier} : ${fichiers.length} fichier${fichiers.length > 1 ? 's' : ''} (✓ : copie dans ../revus/)` : 'Ouvrir les poèmes d\'un dossier de poems/'
+      selDossier.value = fichiers.some(f => f.nom === ouvert) ? ouvert : ''
+      largeurDossier()
+      // « Ranger » : pour un recueil (dossier originaux/, voir ranger_exports.rb)
+      $('#ranger').hidden = !/(^|\/)originaux\/?$/.test(dossier)
+    }
+    // largeur du menu : le nom choisi en entier (la largeur naturelle d'un
+    // <select> est celle de sa plus longue option, ou ce que le navigateur en fait)
+    const largeurDossier = () => {
+      const texte = selDossier.selectedOptions[0]?.text || ''
+      selDossier.style.width = `calc(${[...texte].length}ch + 2.5em)`
+    }
+    const charger = async () => {
+      if (!dossier) { remplir([]); return }
+      try {
+        const res = await fetch('/labo/dossier?chemin=' + encodeURIComponent(dossier), { headers: { Accept: 'application/json' } })
+        const j = await res.json().catch(() => ({}))
+        if (!res.ok) throw new Error(j.error || `le serveur a répondu ${res.status}`)
+        dossier = j.chemin
+        remplir(j.fichiers)
+      } catch (err) {
+        remplir([])
+        setStatus('Dossier : ' + err.message, true)
+      }
+    }
+    selDossier.addEventListener('change', async () => {
+      const v = selDossier.value
+      if (v === CHOISIR) {
+        const chemin = prompt('Dossier, depuis poems/ (ex. lab/recueils/tome-4/originaux) :', dossier)
+        if (chemin != null && chemin.trim()) { dossier = chemin.trim(); store.set('dossier', dossier) }
+        await charger()
+        return
+      }
+      if (v === RECHARGER) { await charger(); return }
+      if (!v) { selDossier.value = ouvert; largeurDossier(); return }
+      try {
+        const res = await fetch('/labo/fichier?chemin=' + encodeURIComponent(`${dossier}/${v}`))
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `le serveur a répondu ${res.status}`)
+        if (await ouvrirContenu(v, decoder(await res.arrayBuffer()))) {
+          ouvert = v
+          store.set('dossier-fichier', ouvert)
+        }
+      } catch (err) {
+        setStatus('Dossier : ' + err.message, true)
+      }
+      selDossier.value = ouvert
+      largeurDossier()
+      rendreFocus()
+    })
+    charger()
+
+    // « Ranger » : ranger_exports.rb d'abord en essai ; on range sur accord
+    $('#ranger').addEventListener('click', async () => {
+      try {
+        const essai = await post('/labo/ranger', { dossier, essai: true })
+        const lignes = essai.sortie.trim()
+        if (!/rangerait/.test(lignes)) { setStatus(lignes || 'Rien à ranger.'); return }
+        if (!confirm(`Ranger ces exports ?\n\n${lignes}`)) { setStatus('Rien n\'a été rangé.'); return }
+        const fait = await post('/labo/ranger', { dossier })
+        const n = (fait.sortie.match(/^rangé/gm) || []).length
+        setStatus(`${n} export${n > 1 ? 's' : ''} rangé${n > 1 ? 's' : ''} (voir la console pour le détail).`)
+        console.info(fait.sortie)
+        await charger()
+      } catch (err) {
+        setStatus('Ranger : ' + err.message, true)
+      }
+    })
+  }
   $('#revenir').addEventListener('click', revenir)
   afficherRevenir()
   $('#poeme-titre').addEventListener('click', () => {
@@ -1970,6 +2076,32 @@ function initControls () {
     if (!el) return
     e.preventDefault()
     ouvrirLecture(Number(el.dataset.lecture))
+  })
+  // double-clic sur la ligne phonétique : la corriger, comme ✎. Les syllabes
+  // et séparateurs, qu'un clic simple bascule, en sont exclus (sauf sans le
+  // calque rythme, où un clic n'y fait rien). Ailleurs sur la ligne, un clic
+  // simple met le curseur au bout du vers, comme avant que la ligne ne
+  // reçoive les clics.
+  const surLaLigne = e => {
+    const ligne = e.target.closest('.ipa[data-vers]')
+    if (!ligne || e.target.closest('button')) return null
+    if (settings.layers.rythme && e.target.closest('[data-vi]')) return null
+    return ligne
+  }
+  document.addEventListener('mousedown', e => { if (surLaLigne(e)) e.preventDefault() }) // ni sélection, ni perte du focus
+  document.addEventListener('dblclick', e => {
+    const ligne = surLaLigne(e)
+    if (!ligne) return
+    e.preventDefault()
+    ouvrirLecture(Number(ligne.dataset.vers))
+  })
+  document.addEventListener('click', e => {
+    const ligne = surLaLigne(e)
+    if (!ligne || e.detail > 1) return
+    const v = analysis && analysis.verses[Number(ligne.dataset.vers)]
+    if (!v || v.line >= view.state.doc.lines) return
+    view.dispatch({ selection: { anchor: view.state.doc.line(v.line + 1).to } })
+    view.focus()
   })
   // clic sur la ligne phonétique : une syllabe bascule son accent, un
   // séparateur la fin de groupe (la lecture du vers devient corrigée)

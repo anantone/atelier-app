@@ -50,4 +50,6 @@ Rails.application.configure do
 
   # LaboController écrit ici, pas dans le vrai laboratoire.
   config.x.labo_corrections = Rails.root.join("tmp/labo-test/corrections").to_s
+  config.x.labo_racine = Rails.root.join("tmp/labo-test/poems").to_s
+  config.x.labo_telechargements = Rails.root.join("tmp/labo-test/telechargements").to_s
 end
