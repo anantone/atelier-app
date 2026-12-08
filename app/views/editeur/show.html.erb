@@ -24,14 +24,6 @@
         <button id="nouveau" type="button" title="Commencer un nouveau poème">Nouveau</button>
         <button id="ouvrir" type="button" title="Ouvrir un poème (.txt) ou un travail exporté (.json)">Ouvrir…</button>
         <input id="fichier" type="file" accept=".txt,.json,text/plain,application/json" hidden>
-        <% if Rails.env.local? %>
-          <%# développement : les poèmes d'un dossier de poems/ (LaboController#dossier) %>
-          <select id="dossier" title="Ouvrir les poèmes d'un dossier de poems/" aria-label="Dossier">
-            <option value="">Dossier…</option>
-          </select>
-          <button id="ranger" type="button" hidden
-                  title="Ranger les exports du dossier de téléchargements dans ce recueil (travail/, revus/, suivi.md) : lab/recueils/ranger_exports.rb">Ranger</button>
-        <% end %>
         <select id="exemples" title="Charger un poème d'exemple" aria-label="Exemples">
           <option value="">Exemples…</option>
         </select>
@@ -40,10 +32,6 @@
           <option value="travail">Le travail complet (.json) — à rouvrir plus tard</option>
           <option value="rapport">Le rapport d'analyse (.txt)</option>
           <option value="poeme">Le poème seul (.txt)</option>
-          <% if Rails.env.local? %>
-            <%# développement : vers poems/lab/corrections (LaboController) %>
-            <option value="labo">Envoyer au labo (lab/corrections)</option>
-          <% end %>
         </select>
       </div>
       <%# résumé du cadre d'analyse ; comme « Réglages », un clic ouvre les réglages

@@ -349,18 +349,22 @@ const ipaLayer = layer({
 function colorKeys () { return [...colorMaps.sons.entries(), ...colorMaps.rimes.entries()].flat() }
 
 // Ligne phonétique trop longue pour sa place : les syllabes passent avant les
-// chiffres du vers, qu'on retrouve dans le panneau « Vers ». D'abord sans
-// mesures ni régularité (comme sur un téléphone), puis sans le compte, sauf
-// s'il porte un avertissement (⚠).
+// chiffres du vers, qu'on retrouve dans le panneau « Vers » et au survol du
+// compte. D'abord sans la régularité (serre), puis sans les mesures (comme
+// sur un téléphone ; tres-serre), enfin sans le compte, sauf s'il porte un
+// avertissement (⚠ ; serre-max). Les mesures restent tant qu'elles tiennent :
+// sans elles, un vers semblait ne pas avoir été analysé.
 function serrerIpa (el) {
   const syls = el.querySelector('.syls')
   if (!syls || !el.isConnected) return
-  el.classList.remove('serre', 'tres-serre')
+  el.classList.remove('serre', 'tres-serre', 'serre-max')
   // téléphone : les syllabes défilent, la ligne n'est pas coupée (CSS)
   if (getComputedStyle(syls).overflowX !== 'hidden') return
   const deborde = () => syls.scrollWidth > syls.clientWidth + 1
-  if (deborde()) el.classList.add('serre')
-  if (deborde()) el.classList.add('tres-serre')
+  for (const niveau of ['serre', 'tres-serre', 'serre-max']) {
+    if (!deborde()) break
+    el.classList.add(niveau)
+  }
 }
 
 function renderIpa (vi) {
@@ -443,11 +447,15 @@ function renderIpa (vi) {
     }
   })
   const meta = document.createElement('span'); meta.className = 'meta'
-  // sur un téléphone, seul le compte reste (CSS : .meta-suite)
+  // sur un téléphone, seul le compte reste (CSS : .meta-suite) ; une ligne
+  // trop longue perd d'abord .meta-reg, puis les mesures (serrerIpa)
   const suite = document.createElement('span'); suite.className = 'meta-suite'
-  suite.textContent = ` · ${v.signature.join('+') || '—'} · rég. ${v.regularity}`
+  const reg = document.createElement('span'); reg.className = 'meta-reg'
+  reg.textContent = ` · rég. ${v.regularity}`
+  suite.append(` · ${v.signature.join('+') || '—'}`, reg)
   meta.append(`${v.count} syll.`, suite)
-  if (v.avertissements.length) { meta.classList.add('warn'); meta.title = v.avertissements.join('\n'); meta.append(' ⚠') }
+  meta.title = `${v.count} syll. · ${v.signature.join('+') || '—'} · rég. ${v.regularity}`
+  if (v.avertissements.length) { meta.classList.add('warn'); meta.title += '\n' + v.avertissements.join('\n'); meta.append(' ⚠') }
   const editer = document.createElement('button')
   editer.type = 'button'; editer.className = 'editer-lecture' + (v.impose ? ' impose' : ''); editer.innerHTML = icone('crayon')
   editer.dataset.lecture = vi
@@ -1875,7 +1883,6 @@ function initControls () {
     if (quoi === 'poeme') telecharger(view.state.doc.toString(), nom + '.txt', 'text/plain')
     if (quoi === 'travail') telecharger(exporterTravail(etatDuTravail()), nom + '.atelier.json', 'application/json')
     if (quoi === 'poeme' || quoi === 'travail') definirEtat({ ...etatPoeme, modifie: false })
-    if (quoi === 'labo') envoyerAuLabo()
     if (quoi === 'rapport') {
       if (!analysis) { setStatus('Rien à exporter : le poème est vide ou pas encore analysé.', true); return }
       telecharger(rapportTexte(analysis, {
@@ -1942,7 +1949,7 @@ function initControls () {
     await ouvrirContenu(f.name, decoder(await f.arrayBuffer()))
   })
   // Un poème (.txt, titre : le nom du fichier) ou un travail exporté (.json),
-  // par « Ouvrir… » ou « Dossier… ». Faux si rien n'a été ouvert.
+  // par « Ouvrir… ». Faux si rien n'a été ouvert.
   async function ouvrirContenu (nom, contenu) {
     if (/\.json$/i.test(nom) || contenu.trimStart().startsWith('{')) {
       let travail
@@ -1961,87 +1968,6 @@ function initControls () {
     return true
   }
 
-  // ---- « Dossier… » (développement : LaboController#dossier, #fichier) ----
-  // Les poèmes d'un dossier de poems/, à ouvrir un à un comme par « Ouvrir… ».
-  // Le dossier est gardé dans ce navigateur ; ✓ : copie dans ../revus/.
-  const selDossier = $('#dossier')
-  if (selDossier) {
-    const CHOISIR = '\u0001choisir'; const RECHARGER = '\u0001recharger'
-    let dossier = store.get('dossier', '')
-    let ouvert = store.get('dossier-fichier', '')
-    const remplir = (fichiers) => {
-      selDossier.replaceChildren(new Option(dossier ? `Dossier : ${dossier.split('/').pop()}` : 'Dossier…', ''))
-      for (const f of fichiers) selDossier.append(new Option((f.revu ? '✓ ' : '\u2003') + f.nom, f.nom))
-      if (dossier) selDossier.append(new Option('↻ Recharger la liste', RECHARGER))
-      selDossier.append(new Option(dossier ? 'Choisir un autre dossier…' : 'Choisir un dossier…', CHOISIR))
-      selDossier.title = dossier ? `${dossier} : ${fichiers.length} fichier${fichiers.length > 1 ? 's' : ''} (✓ : copie dans ../revus/)` : 'Ouvrir les poèmes d\'un dossier de poems/'
-      selDossier.value = fichiers.some(f => f.nom === ouvert) ? ouvert : ''
-      largeurDossier()
-      // « Ranger » : pour un recueil (dossier originaux/, voir ranger_exports.rb)
-      $('#ranger').hidden = !/(^|\/)originaux\/?$/.test(dossier)
-    }
-    // largeur du menu : le nom choisi en entier (la largeur naturelle d'un
-    // <select> est celle de sa plus longue option, ou ce que le navigateur en fait)
-    const largeurDossier = () => {
-      const texte = selDossier.selectedOptions[0]?.text || ''
-      selDossier.style.width = `calc(${[...texte].length}ch + 2.5em)`
-    }
-    const charger = async () => {
-      if (!dossier) { remplir([]); return }
-      try {
-        const res = await fetch('/labo/dossier?chemin=' + encodeURIComponent(dossier), { headers: { Accept: 'application/json' } })
-        const j = await res.json().catch(() => ({}))
-        if (!res.ok) throw new Error(j.error || `le serveur a répondu ${res.status}`)
-        dossier = j.chemin
-        remplir(j.fichiers)
-      } catch (err) {
-        remplir([])
-        setStatus('Dossier : ' + err.message, true)
-      }
-    }
-    selDossier.addEventListener('change', async () => {
-      const v = selDossier.value
-      if (v === CHOISIR) {
-        const chemin = prompt('Dossier, depuis poems/ (ex. lab/recueils/tome-4/originaux) :', dossier)
-        if (chemin != null && chemin.trim()) { dossier = chemin.trim(); store.set('dossier', dossier) }
-        await charger()
-        return
-      }
-      if (v === RECHARGER) { await charger(); return }
-      if (!v) { selDossier.value = ouvert; largeurDossier(); return }
-      try {
-        const res = await fetch('/labo/fichier?chemin=' + encodeURIComponent(`${dossier}/${v}`))
-        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `le serveur a répondu ${res.status}`)
-        if (await ouvrirContenu(v, decoder(await res.arrayBuffer()))) {
-          ouvert = v
-          store.set('dossier-fichier', ouvert)
-        }
-      } catch (err) {
-        setStatus('Dossier : ' + err.message, true)
-      }
-      selDossier.value = ouvert
-      largeurDossier()
-      rendreFocus()
-    })
-    charger()
-
-    // « Ranger » : ranger_exports.rb d'abord en essai ; on range sur accord
-    $('#ranger').addEventListener('click', async () => {
-      try {
-        const essai = await post('/labo/ranger', { dossier, essai: true })
-        const lignes = essai.sortie.trim()
-        if (!/rangerait/.test(lignes)) { setStatus(lignes || 'Rien à ranger.'); return }
-        if (!confirm(`Ranger ces exports ?\n\n${lignes}`)) { setStatus('Rien n\'a été rangé.'); return }
-        const fait = await post('/labo/ranger', { dossier })
-        const n = (fait.sortie.match(/^rangé/gm) || []).length
-        setStatus(`${n} export${n > 1 ? 's' : ''} rangé${n > 1 ? 's' : ''} (voir la console pour le détail).`)
-        console.info(fait.sortie)
-        await charger()
-      } catch (err) {
-        setStatus('Ranger : ' + err.message, true)
-      }
-    })
-  }
   $('#revenir').addEventListener('click', revenir)
   afficherRevenir()
   $('#poeme-titre').addEventListener('click', () => {
@@ -2147,18 +2073,6 @@ function telecharger (contenu, nom, type) {
 }
 
 // Tout ce qu'il faut pour reprendre la session ailleurs ou plus tard.
-// Développement : le travail (lectures corrigées comprises) va dans
-// poems/lab/corrections, où lab/corrections_atelier.rb le reprend.
-async function envoyerAuLabo () {
-  try {
-    const r = await post('/labo/corrections', JSON.parse(exporterTravail(etatDuTravail())))
-    definirEtat({ ...etatPoeme, modifie: false })
-    setStatus(`Envoyé au labo : ${r.fichier} (${r.lectures} lecture${r.lectures > 1 ? 's' : ''} corrigée${r.lectures > 1 ? 's' : ''}).`)
-  } catch (err) {
-    setStatus('Envoi au labo impossible : ' + err.message, true)
-  }
-}
-
 function etatDuTravail () {
   const texte = view.state.doc.toString()
   const vers = new Set(texte.split('\n').map(l => l.trim()))

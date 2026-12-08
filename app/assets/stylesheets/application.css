@@ -66,8 +66,6 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .bar-haut .poeme-titre { justify-self: center; font-size: 19px; translate: var(--decalage-titre, 0); }
 .bar-liens { display: flex; gap: 8px; justify-self: end; }
 .bar-bas button, .bar-bas select { font-size: 14px; }
-/* « Dossier… » (développement) : largeur réglée sur le nom choisi (editeur.js, largeurDossier) */
-#dossier { max-width: 100%; }
 /* application Android : pas de reflet gris au toucher (une page web), mais
    un bouton enfoncé le montre ; pas de sélection du texte des commandes à
    l'appui long */
@@ -294,7 +292,7 @@ button.onglet[aria-selected="true"] { background: var(--bg); border-color: var(-
 .ipa .gsep.cesure:not([data-coupe]) { cursor: default; }
 .ipa .meta { font: 12px var(--sans); color: var(--muted); font-variant-numeric: tabular-nums; }
 .ipa .meta.warn { color: var(--neg); }
-.ipa.serre .meta-suite, .ipa.tres-serre .meta:not(.warn) { display: none; }
+.ipa.serre .meta-reg, .ipa.tres-serre .meta-suite, .ipa.serre-max .meta:not(.warn) { display: none; }
 
 /* gutter: number of other versions kept for a line */
 .cm-editor .cm-gutters { background: transparent; border: 0; }
