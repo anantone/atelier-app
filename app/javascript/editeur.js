@@ -389,7 +389,6 @@ function renderIpa (vi) {
   }
   root.dataset.vers = vi // double-clic : corriger la lecture
   const syls = document.createElement('span'); syls.className = 'syls'
-  const classique = analysis.mode === 'classique'
   v.syllables.forEach((s, si) => {
     const span = document.createElement('span'); span.className = 'syl'
     span.dataset.vi = vi; span.dataset.si = si
@@ -420,7 +419,7 @@ function renderIpa (vi) {
     syls.append(span)
     if (si < v.syllables.length - 1) {
       const sep = document.createElement('span')
-      const cesure = classique && v.cesure === si
+      const cesure = v.cesure === si
       // césure au milieu d'un mot : aucun groupe ne peut s'y arrêter
       const suivante = v.syllables[si + 1]
       const dansUnMot = s.word != null && suivante && suivante.word === s.word
@@ -522,7 +521,6 @@ function buildDecorations (state) {
   if (texteSeul || !analysis || !index) return Decoration.none
   const doc = state.doc
   const items = [] // [from, to, deco]
-  const classique = analysis.mode === 'classique'
   analysis.verses.forEach((v, vi) => {
     if (v.line >= doc.lines) return
     const line = doc.line(v.line + 1)
@@ -548,7 +546,7 @@ function buildDecorations (state) {
       if (settings.layers.rythme && w.fin != null) {
         // group boundary drawn by CSS (::after), so no widget sits in the text
         const s = v.syllables[w.fin]
-        const cesure = classique && v.cesure === w.fin
+        const cesure = v.cesure === w.fin
         const marque = cesure ? ['gces', ...(s && s.group_end ? [] : ['traversee'])] : (s && s.group_end ? ['gend'] : [])
         // la ponctuation qui suit le mot reste avant la marque : « mort, | » et non « mort |, »
         const ponct = marque.length && PONCTUATION_APRES_MOT.exec(line.text.slice(w.to))

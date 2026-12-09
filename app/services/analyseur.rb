@@ -446,11 +446,25 @@ class Analyseur
       { line: line_idx, count: n, syllables: syllables, words: words, reading: analysis.notation_temps,
         signature: sig, regularity: Scansion::Rythme.score(sig),
         # syllabe après laquelle tombe la césure, comme scansion la place
-        # (6//6 de l'alexandrin, 4//4 de l'octosyllabe, en vers classique)
-        cesure: (Scansion::Accents::CESURES[n] if analysis.regime == :classique),
+        # (6//6 de l'alexandrin, 4//4 de l'octosyllabe, 7//7 du vers de 14)
+        cesure: cesure_de(analysis, n, group_ends),
         avertissements: analysis.avertissements, impose: lues.key?(vi) }
     end
     [ data, syl_end ]
+  end
+
+  # Césure du vers : en vers classique, celle du mètre (scansion,
+  # Accents::CESURES), traversée ou non par un groupe ; en vers contemporain,
+  # seulement celles que scansion reconnaît dans les deux régimes (7//7 du
+  # vers de 14, Accents::CESURES_TOUS_REGIMES) et quand un groupe y finit.
+  # Les scansion publiées jusqu'à 4.10.0 n'ont pas CESURES_TOUS_REGIMES :
+  # aucune césure en vers contemporain.
+  def cesure_de(analysis, n, group_ends)
+    return Scansion::Accents::CESURES[n] if analysis.regime == :classique
+    return unless Scansion::Accents.const_defined?(:CESURES_TOUS_REGIMES)
+
+    i = Scansion::Accents::CESURES_TOUS_REGIMES[n]
+    i if i && group_ends.include?(i)
   end
 
   # Plages de caractères (dans la ligne de l'éditeur, fin exclue) de chaque

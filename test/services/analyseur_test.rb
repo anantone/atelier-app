@@ -181,6 +181,21 @@ class AnalyseurTest < ActiveSupport::TestCase
     assert_equal calcule[:signature], v[:signature]
   end
 
+  test "vers de 14 en vers contemporain : césure 7//7 quand un groupe y finit, aucune sinon" do
+    skip "scansion sans CESURES_TOUS_REGIMES (publiée jusqu'à 4.10.0)" unless Scansion::Accents.const_defined?(:CESURES_TOUS_REGIMES)
+    vers = "et je ne sais plus si c'est pour préparer un biberon"
+    lue = "ˈe-ʒə-nə-sɛ-ˈply-si-ˈsɛ |-puʁ-pʁe-ˈpa-ʁe-ˈœ̃-bi-ˈbʁɔ̃"
+    v = Analyseur.instance.analyser(requete([ vers ], mode: "contemporain", transcriptions: { vers => lue }))[:verses].first
+    assert_equal 14, v[:count]
+    assert_equal 6, v[:cesure]
+    traversee = Analyseur.instance.analyser(requete([ vers ], mode: "contemporain",
+                                                     transcriptions: { vers => lue.delete("|") }))[:verses].first
+    assert_nil traversee[:cesure]
+    alexandrin = Analyseur.instance.analyser(requete([ "Mon enfant, ma sœur, songe à la douceur d'aller" ],
+                                                      mode: "contemporain"))[:verses].first
+    assert_nil alexandrin[:cesure] # 6//6 et 4//4 restent au vers classique
+  end
+
   test "apport de chaque vers et motifs rythmiques" do
     res = Analyseur.instance.analyser(requete([ "la belle rose", "la rose est belle", "la rose belle" ],
                                               calibration: "none"))
