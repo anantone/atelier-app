@@ -276,6 +276,8 @@ button.onglet[aria-selected="true"] { background: var(--bg); border-color: var(-
 .ipa .ph { border-radius: 2px; }
 .ipa .ph.v { font-weight: 700; }
 .ipa .stress { color: var(--ink); }
+/* accent de diction (essai) : plus faible que l'accent de groupe */
+.ipa .stress.diction { color: var(--muted); }
 .ipa .sep { opacity: .45; padding: 0 1px; }
 .ipa .gsep { padding: 0 4px; opacity: .7; }
 .ipa .gsep.cesure.traversee { opacity: .3; }

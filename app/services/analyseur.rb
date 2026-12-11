@@ -242,7 +242,20 @@ class Analyseur
   # chiffres (« j'en ai 40, », « 5000 », « en 1852 »), et non seulement ceux
   # qu'elle lit sans risque dans un texte récolté (Scansion::Nombres, règle
   # 2.1 f). Pour tout le bloc : détection du régime, analyse, variantes.
-  def tous_les_nombres(&) = Scansion.avec_nombres(:tous, &)
+  def tous_les_nombres(&bloc) = Scansion.avec_nombres(:tous) { avec_diction(&bloc) }
+
+  # Essai des accents de diction (config.x.accents_diction, en
+  # développement) : scansion les place et lit « ˌ » dans les lectures ;
+  # l'accent de groupe suit alors son groupe.
+  def avec_diction(&bloc)
+    self.class.diction? ? Scansion.avec_diction(&bloc) : bloc.call
+  end
+
+  # Vrai si l'essai des accents de diction est actif (et que la scansion
+  # chargée les connaît).
+  def self.diction?
+    Rails.configuration.x.accents_diction == true && Scansion.respond_to?(:avec_diction)
+  end
 
   # L'entrée du cache pour req, calculée et gardée si elle n'y est pas. Deux
   # demandes identiques simultanées peuvent la calculer toutes deux.
@@ -303,6 +316,7 @@ class Analyseur
       calibrated: result.calibre,
       percentile: result.centile,
       total_phones: result.total_phones,
+      diction: self.class.diction?,
       criteria: liste_criteres(result),
       verses: verse_data,
       repetitions: repetitions_generales(result),
@@ -425,6 +439,7 @@ class Analyseur
       end
       phrase = analysis.accents
       beats = analysis.temps.to_a
+      diction = analysis.respond_to?(:diction) ? analysis.diction.to_a : []
       group_ends = analysis.groupes.filter_map(&:fin) # Groupe#fin : coupe dans un mot avant son e final comprise
       graphies = analysis.graphies
       sons = analysis.sons
@@ -436,21 +451,50 @@ class Analyseur
         syl_end[start] = abs - 1
         { text: syl, phones: phones, start: start, word: word_of_syl[i],
           letters: graphies && lettres_de(graphies[i], phones, lead),
-          stress: (if phrase.include?(i) then "phrase" elsif beats.include?(i) then "beat" end),
+          stress: (if phrase.include?(i) then "phrase" elsif beats.include?(i) then "beat" elsif diction.include?(i) then "diction" end),
           group_end: group_ends.include?(i) && i != n - 1 }
       end
-      # mesures d'accent à accent, celles que note le critère rythmique
+      # mesures d'accent à accent, celles que note le critère rythmique ;
+      # avec des accents de diction ˌ, chaque mesure et ses parties (les ˌ
+      # coupent aussi) et ce que les ˌ ajoutent à la régularité du vers
       sig = Scansion::Rythme.signature_mesures(analysis)
-      # lecture : syllabes, accents (ˈ) et fins de groupe (|), la notation qu'on
+      decoupe, gain = decoupe_diction(analysis, sig) if diction.any?
+      # lecture : syllabes, accents (ˈ ; ˌ de diction) et fins de groupe (|), la notation qu'on
       # corrige à la main (scansion la relit, marques comprises)
       { line: line_idx, count: n, syllables: syllables, words: words, reading: analysis.notation_temps,
         signature: sig, regularity: Scansion::Rythme.score(sig),
+        mesures_diction: decoupe, gain_diction: gain,
         # syllabe après laquelle tombe la césure, comme scansion la place
         # (6//6 de l'alexandrin, 4//4 de l'octosyllabe, 7//7 du vers de 14)
         cesure: cesure_de(analysis, n, group_ends),
         avertissements: analysis.avertissements, impose: lues.key?(vi) }
     end
     [ data, syl_end ]
+  end
+
+  # Mesures fines d'un vers lu avec des accents de diction ˌ, rangées sous
+  # les mesures des groupes ([4, 2, 2] et [2, 2, 2, 2] : [[2, 2], [2], [2]]),
+  # et l'écart de régularité qu'elles apportent au critère rythmique, au
+  # poids que claudel leur donne (poids_diction).
+  # @return [Array(Array<Array<Integer>>, Float), nil] nil si les ˌ ne
+  #   coupent rien, ou si les mesures fines ne tombent pas dans celles des groupes
+  def decoupe_diction(analysis, sig)
+    fine = Scansion::Rythme.signature_mesures(analysis, diction: true)
+    return if fine == sig
+
+    reste = fine.dup
+    decoupe = sig.map do |taille|
+      parts = []
+      parts << reste.shift while parts.sum < taille && reste.any?
+      return unless parts.sum == taille
+
+      parts
+    end
+    return unless reste.empty?
+
+    poids = Claudel::Criteres::PatternsRythmiques::DEFAUTS.fetch(:poids_diction, 0.0)
+    gain = poids * (Scansion::Rythme.score(fine) - Scansion::Rythme.score(sig))
+    [ decoupe, gain.round(1) ]
   end
 
   # Césure du vers : en vers classique, celle du mètre (scansion,
@@ -516,7 +560,8 @@ class Analyseur
   def motifs_rythmiques(result)
     motifs = result.criteres.dig(:patterns_rythmiques, :repetitions) || []
     motifs.select { |m| m.total.positive? }.each_with_index.map do |m, i|
-      { id: "m#{i}", type: m.type, signature: m.signature, verses: m.vers, value: m.valeur, total: m.total }
+      { id: "m#{i}", type: m.type, signature: m.signature, verses: m.vers, value: m.valeur, total: m.total,
+        diction: m.respond_to?(:diction) && m.diction ? true : false }
     end
   end
 

@@ -296,4 +296,31 @@ class AnalyseurTest < ActiveSupport::TestCase
       assert_equal "hit", Analyseur.prendre_cache, ex[:titre]
     end
   end
+
+  # Essai des accents de diction (config.x.accents_diction, en développement
+  # seulement) : éteint, rien ne change ; allumé, avec une scansion qui les
+  # connaît, la réponse le dit et marque les accents de diction.
+  test "accents de diction : éteints par défaut, marqués quand l'essai est actif" do
+    vers = [ "La même matinée dans la France entière", "Et puis tu deviens vieux sans le savoir" ]
+    sans = Analyseur.new.analyser(requete(vers, mode: "contemporain"))
+    assert_equal false, sans[:diction]
+    assert_not sans[:verses].flat_map { |v| v[:syllables] }.any? { |s| s[:stress] == "diction" }
+    skip "scansion publiée : pas d'accents de diction" unless Scansion.respond_to?(:avec_diction)
+
+    begin
+      Rails.configuration.x.accents_diction = true
+      avec = Analyseur.new.analyser(requete(vers, mode: "contemporain"))
+    ensure
+      Rails.configuration.x.accents_diction = nil
+    end
+    assert avec[:diction]
+    assert_includes avec[:verses].first[:reading], "ˌ"
+    assert avec[:verses].flat_map { |v| v[:syllables] }.any? { |s| s[:stress] == "diction" }
+    # mesures fines (ˌ comptés) seulement là où elles diffèrent ; éteint, jamais
+    coupe = avec[:verses].find { |v| v[:mesures_diction] }
+    assert coupe
+    assert_equal coupe[:signature], coupe[:mesures_diction].map(&:sum)
+    assert_kind_of Float, coupe[:gain_diction]
+    assert sans[:verses].none? { |v| v[:mesures_diction] }
+  end
 end

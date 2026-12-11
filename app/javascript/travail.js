@@ -147,11 +147,12 @@ const pad = (s, n) => String(s).padEnd(n)
 const TYPES = { voyelle: 'assonance', consonne: 'allitération' }
 const POSITIONS = { fin_de_vers: 'fin de vers', cesure: 'césure', groupe: 'fin de groupe' }
 
-// Syllabes d'un vers en API : ˈ sur les syllabes accentuées, | aux fins de
+// Syllabes d'un vers en API : ˈ sur les syllabes accentuées (ˌ : accent de
+// diction, à l'essai en développement), | aux fins de
 // groupe, ‖ à la césure (classique), · ailleurs.
 function ligneApi (v, classique) {
   return v.syllables.map((s, i) => {
-    const syl = (s.stress ? 'ˈ' : '') + s.text
+    const syl = (s.stress === 'diction' ? 'ˌ' : s.stress ? 'ˈ' : '') + s.text
     if (i === v.syllables.length - 1) return syl
     const cesure = classique && v.cesure === i
     return syl + (cesure ? ' ‖ ' : s.group_end ? ' | ' : '·')
@@ -185,6 +186,7 @@ export function rapportTexte (a, c) {
     out.push(`  ${String(i + 1).padStart(3)}. ${texte}`)
     out.push(`       ${ligneApi(v, a.mode === 'classique')}`)
     const notes = [`${v.count} syll.`, `mesures ${v.signature.join('+') || '—'}`, `régularité ${v.regularity}`]
+    if (v.mesures_diction) notes.push(`avec ˌ ${v.mesures_diction.map(p => p.length > 1 ? `(${p.join('+')})` : p[0]).join('+')}, régularité ${v.gain_diction < 0 ? '−' : '+'}${String(Math.abs(v.gain_diction)).replace('.', ',')}`)
     if (v.impose) notes.push('lecture corrigée à la main')
     out.push(`       ${notes.join(' · ')}`)
     for (const w of v.avertissements) out.push(`       ⚠ ${w}`)

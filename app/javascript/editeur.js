@@ -281,7 +281,10 @@ function champLecture (texte) {
   input.type = 'text'; input.className = 'lecture-en-ligne'; input.spellcheck = false
   input.value = edition.valeur
   input.setAttribute('aria-label', 'Lecture du vers')
-  input.title = 'Syllabes séparées par « - », ˈ devant une syllabe accentuée, | en fin de groupe — Entrée ou clic ailleurs pour appliquer, Échap pour annuler'
+  input.title = (analysis && analysis.diction
+    ? 'Syllabes séparées par « - », | en fin de groupe (son accent ˈ suit), ˌ devant un accent de diction'
+    : 'Syllabes séparées par « - », ˈ devant une syllabe accentuée, | en fin de groupe') +
+    ' — Entrée ou clic ailleurs pour appliquer, Échap pour annuler'
   const suivre = () => { if (edition) Object.assign(edition, { valeur: input.value, debut: input.selectionStart, fin: input.selectionEnd }) }
   // largeur du contenu ; le CSS la borne entre la moitié et toute la ligne
   const ajuster = () => {
@@ -399,8 +402,11 @@ function renderIpa (vi) {
     if (sr[0]) span.dataset.rep = (colored || sr[0]).id
     if (settings.layers.rythme && s.stress) {
       const m = document.createElement('span'); m.className = 'stress'
-      m.textContent = 'ˈ'
-      m.title = s.stress === 'phrase' ? 'accent de groupe' : 'temps (accent de lecture)'
+      m.textContent = s.stress === 'diction' ? 'ˌ' : 'ˈ'
+      if (s.stress === 'diction') m.classList.add('diction')
+      m.title = s.stress === 'phrase'
+        ? (analysis.diction ? 'accent de groupe (suit la fin du groupe)' : 'accent de groupe')
+        : s.stress === 'diction' ? 'accent de diction (plus faible ; un clic l’ôte)' : 'temps (accent de lecture)'
       span.append(m)
     }
     s.phones.forEach((p, k) => {
@@ -450,10 +456,12 @@ function renderIpa (vi) {
   // trop longue perd d'abord .meta-reg, puis les mesures (serrerIpa)
   const suite = document.createElement('span'); suite.className = 'meta-suite'
   const reg = document.createElement('span'); reg.className = 'meta-reg'
-  reg.textContent = ` · rég. ${v.regularity}`
-  suite.append(` · ${v.signature.join('+') || '—'}`, reg)
+  const mesures = mesuresTexte(v)
+  reg.textContent = ` · rég. ${v.regularity}${gainDiction(v)}`
+  suite.append(` · ${mesures}`, reg)
   meta.append(`${v.count} syll.`, suite)
-  meta.title = `${v.count} syll. · ${v.signature.join('+') || '—'} · rég. ${v.regularity}`
+  meta.title = `${v.count} syll. · ${mesures} · rég. ${v.regularity}${gainDiction(v)}` +
+    (v.mesures_diction ? '\n(…) : mesure coupée par un accent de diction ˌ ; (+…) : ce que les ˌ ajoutent à la régularité' : '')
   if (v.avertissements.length) { meta.classList.add('warn'); meta.title += '\n' + v.avertissements.join('\n'); meta.append(' ⚠') }
   const editer = document.createElement('button')
   editer.type = 'button'; editer.className = 'editer-lecture' + (v.impose ? ' impose' : ''); editer.innerHTML = icone('crayon')
@@ -462,6 +470,21 @@ function renderIpa (vi) {
   editer.setAttribute('aria-label', editer.title)
   root.append(syls, editer, meta)
   return root
+}
+
+// Mesures d'un vers : « 4+2+2 », ou avec des accents de diction ˌ la
+// mesure coupée entre parenthèses, « (2+2)+2+2 ».
+function mesuresTexte(v, sep = '+') {
+  if (!v.mesures_diction) return v.signature.join(sep) || '—'
+  return v.mesures_diction.map(p => p.length > 1 ? `(${p.join(sep)})` : p[0]).join(sep)
+}
+
+// Ce que les ˌ ajoutent à la régularité du vers, au poids que claudel leur
+// donne : « (+1,2) », « (−0,3) » ; rien sans accent de diction.
+function gainDiction(v) {
+  if (!v.mesures_diction || v.gain_diction == null) return ''
+  const g = v.gain_diction
+  return ` (${g < 0 ? '−' : '+'}${Math.abs(g).toLocaleString('fr-FR', { maximumFractionDigits: 1 })})`
 }
 
 // Marks on the exact letters of each repeated sound: text colour for a sound
@@ -941,12 +964,29 @@ function criteriaRowsCentiles (comparable) {
 // Lecture marquée d'un vers (comme Analyse#notation_temps de scansion), avec
 // l'accent de la syllabe +accent+ et la fin de groupe après la syllabe +coupe+
 // basculés : c'est ce qu'envoie un clic sur la ligne phonétique.
-function lectureBasculee (v, { accent = -1, coupe = -1 } = {}) {
+function lectureBasculee (v, quoi = {}) {
+  if (analysis.diction) return lectureBasculeeDiction(v, quoi)
+  const { accent = -1, coupe = -1 } = quoi
   const n = v.syllables.length
   return v.syllables.map((s, i) => {
     const accentuee = !!s.stress !== (i === accent)
     const fin = i < n - 1 && (!!s.group_end !== (i === coupe))
     return (accentuee ? 'ˈ' : '') + s.text + (fin ? ' |' : '')
+  }).join('-')
+}
+
+// Essai des accents de diction : la syllabe +accent+ bascule son accent de
+// diction (ˌ). Les accents de groupe suivent les groupes : la lecture ne
+// marque que le dernier (ˈ), pour rester une lecture marquée, et scansion
+// replace les autres.
+function lectureBasculeeDiction (v, { accent = -1, coupe = -1 } = {}) {
+  const n = v.syllables.length
+  const dernier = v.syllables.map(s => s.stress).lastIndexOf('phrase')
+  return v.syllables.map((s, i) => {
+    const diction = (s.stress === 'diction') !== (i === accent)
+    const marque = i === dernier ? 'ˈ' : diction ? 'ˌ' : ''
+    const fin = i < n - 1 && (!!s.group_end !== (i === coupe))
+    return marque + s.text + (fin ? ' |' : '')
   }).join('-')
 }
 
@@ -1028,8 +1068,8 @@ function renderLine () {
     const texte = view.state.doc.line(lineNo + 1).text.trim()
     info.innerHTML = `<div class="vers-cite">${esc(texte)}</div><div class="stats">
         <span><b>${esc(v.count)}</b> syll.</span>
-        <span title="tailles des mesures, d’un accent au suivant">mesures <b>${esc(v.signature.join(' + ') || '—')}</b></span>
-        <span>rég. <b>${esc(v.regularity)}</b></span>
+        <span title="tailles des mesures, d’un accent au suivant${v.mesures_diction ? ' ; entre parenthèses, une mesure coupée par un accent de diction ˌ' : ''}">mesures <b>${esc(mesuresTexte(v, ' + '))}</b></span>
+        <span${v.mesures_diction ? ' title="entre parenthèses : ce que les accents de diction ˌ ajoutent à la régularité, au poids qu’ils ont dans le score"' : ''}>rég. <b>${esc(v.regularity)}</b>${esc(gainDiction(v))}</span>
         ${partDuVers(v)}
         ${f ? `<span title="score du poème − score du poème sans ce vers${'\n'}${esc(analysis.criteria.map(c => `${c.label} : ${fmtScore(f.criteria[c.key], cal)}`).join('\n'))}">apport ${deltaSpan(f.delta, cal)}</span>` : ''}
       </div>` + (v.avertissements.length ? `<div class="warn">⚠ ${esc(v.avertissements.join(' · '))}</div>` : '')
@@ -1144,9 +1184,9 @@ function rythmeHtml () {
   const vers = (vi) => `v${vi + 1} « ${esc(texteDuVers(analysis.verses[vi]))} »`
   const items = motifs.map(m => {
     const share = crit && crit.raw > 0 ? Math.round(m.total / crit.raw * 100) : 0
-    const tag = m.type === 'recurrence'
+    const tag = (m.type === 'recurrence'
       ? `signature reprise dans ${m.verses.length} vers`
-      : `vers régulier (régularité ${m.value})`
+      : `vers régulier (régularité ${m.value})`) + (m.diction ? ', mesures avec ˌ' : '')
     const titre = m.type === 'recurrence'
       ? `la signature la plus fréquente du poème : +1 par vers au-delà du premier`
       : `mesures de même taille dans le vers : +1 par taille répétée, +1 par paire voisine égale`
@@ -2035,7 +2075,13 @@ function initControls () {
     e.preventDefault()
     const vi = Number(el.dataset.vi)
     if (el.dataset.coupe != null) basculerSurLaLigne(vi, { coupe: Number(el.dataset.coupe) })
-    else basculerSurLaLigne(vi, { accent: Number(el.dataset.si) })
+    else {
+      const si = Number(el.dataset.si)
+      const v = analysis && analysis.verses[vi]
+      // essai des accents de diction : l'accent de groupe suit sa fin de groupe
+      if (analysis && analysis.diction && v && v.syllables[si] && v.syllables[si].stress === 'phrase') return
+      basculerSurLaLigne(vi, { accent: si })
+    }
   })
 }
 

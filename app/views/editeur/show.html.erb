@@ -51,10 +51,10 @@
         <button type="button" id="texte-seul" class="bascule" aria-pressed="false">Texte seul</button>
         <button type="button" id="revenir" class="link" hidden></button>
         <button type="button" id="aide-lecture" class="aide" aria-expanded="false" aria-controls="aide-lecture-texte"
-                aria-label="Aide : corriger la lecture" title="Lecture : un double-clic sur la ligne phonétique (à côté des syllabes), le crayon à son bout ou Alt+L pour la corriger ; un clic sur une syllabe l’accentue, entre deux syllabes coupe le groupe.">?</button>
+                aria-label="Aide : corriger la lecture" title="Lecture : un double-clic sur la ligne phonétique (à côté des syllabes), le crayon à son bout ou Alt+L pour la corriger ; <%= Analyseur.diction? ? "un clic sur une syllabe y met ou ôte un accent de diction (ˌ), entre deux syllabes coupe le groupe, dont l’accent (ˈ) suit." : "un clic sur une syllabe l’accentue, entre deux syllabes coupe le groupe." %>">?</button>
         <div id="aide-lecture-texte" class="aide-bulle small" role="note" hidden>
           Lecture : un double-clic sur la ligne phonétique (à côté des syllabes), <svg class="icone-texte" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="crayon"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg> à son bout ou Alt+L pour la corriger ; un clic sur une syllabe
-          l'accentue, entre deux syllabes coupe le groupe.
+          <% if Analyseur.diction? %>y met ou ôte un accent de diction (ˌ), entre deux syllabes coupe le groupe, dont l'accent (ˈ) suit.<% else %>l'accentue, entre deux syllabes coupe le groupe.<% end %>
         </div>
       </div>
       <div id="editor"></div>
