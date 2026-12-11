@@ -457,11 +457,11 @@ function renderIpa (vi) {
   const suite = document.createElement('span'); suite.className = 'meta-suite'
   const reg = document.createElement('span'); reg.className = 'meta-reg'
   const mesures = mesuresTexte(v)
-  reg.textContent = ` · rég. ${v.regularity}${gainDiction(v)}`
+  reg.textContent = ` · rég. ${regularite(v)}`
   suite.append(` · ${mesures}`, reg)
   meta.append(`${v.count} syll.`, suite)
-  meta.title = `${v.count} syll. · ${mesures} · rég. ${v.regularity}${gainDiction(v)}` +
-    (v.mesures_diction ? '\n(…) : mesure coupée par un accent de diction ˌ ; (+…) : ce que les ˌ ajoutent à la régularité' : '')
+  meta.title = `${v.count} syll. · ${mesures} · rég. ${regularite(v)}` +
+    (v.mesures_diction ? '\n(…) : mesure coupée par un accent de diction ˌ ; la régularité compte les ˌ à leur poids dans le score' : '')
   if (v.avertissements.length) { meta.classList.add('warn'); meta.title += '\n' + v.avertissements.join('\n'); meta.append(' ⚠') }
   const editer = document.createElement('button')
   editer.type = 'button'; editer.className = 'editer-lecture' + (v.impose ? ' impose' : ''); editer.innerHTML = icone('crayon')
@@ -479,12 +479,12 @@ function mesuresTexte(v, sep = '+') {
   return v.mesures_diction.map(p => p.length > 1 ? `(${p.join(sep)})` : p[0]).join(sep)
 }
 
-// Ce que les ˌ ajoutent à la régularité du vers, au poids que claudel leur
-// donne : « (+1,2) », « (−0,3) » ; rien sans accent de diction.
-function gainDiction(v) {
-  if (!v.mesures_diction || v.gain_diction == null) return ''
-  const g = v.gain_diction
-  return ` (${g < 0 ? '−' : '+'}${Math.abs(g).toLocaleString('fr-FR', { maximumFractionDigits: 1 })})`
+// Régularité du vers telle que le score la compte : avec des accents de
+// diction ˌ, celle des groupes plus ce que les ˌ y ajoutent à leur poids
+// (gain_diction), « 3,2 » ; sinon celle des groupes, « 2 ».
+function regularite(v) {
+  const r = v.regularity + (v.mesures_diction && v.gain_diction != null ? v.gain_diction : 0)
+  return (Math.round(r * 10) / 10).toLocaleString('fr-FR', { maximumFractionDigits: 1 })
 }
 
 // Marks on the exact letters of each repeated sound: text colour for a sound
@@ -1069,7 +1069,7 @@ function renderLine () {
     info.innerHTML = `<div class="vers-cite">${esc(texte)}</div><div class="stats">
         <span><b>${esc(v.count)}</b> syll.</span>
         <span title="tailles des mesures, d’un accent au suivant${v.mesures_diction ? ' ; entre parenthèses, une mesure coupée par un accent de diction ˌ' : ''}">mesures <b>${esc(mesuresTexte(v, ' + '))}</b></span>
-        <span${v.mesures_diction ? ' title="entre parenthèses : ce que les accents de diction ˌ ajoutent à la régularité, au poids qu’ils ont dans le score"' : ''}>rég. <b>${esc(v.regularity)}</b>${esc(gainDiction(v))}</span>
+        <span${v.mesures_diction ? ' title="accents de diction ˌ compris, au poids qu’ils ont dans le score"' : ''}>rég. <b>${esc(regularite(v))}</b></span>
         ${partDuVers(v)}
         ${f ? `<span title="score du poème − score du poème sans ce vers${'\n'}${esc(analysis.criteria.map(c => `${c.label} : ${fmtScore(f.criteria[c.key], cal)}`).join('\n'))}">apport ${deltaSpan(f.delta, cal)}</span>` : ''}
       </div>` + (v.avertissements.length ? `<div class="warn">⚠ ${esc(v.avertissements.join(' · '))}</div>` : '')

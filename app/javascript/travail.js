@@ -185,8 +185,11 @@ export function rapportTexte (a, c) {
     const texte = (c.lignes[v.line] || '').trim()
     out.push(`  ${String(i + 1).padStart(3)}. ${texte}`)
     out.push(`       ${ligneApi(v, a.mode === 'classique')}`)
-    const notes = [`${v.count} syll.`, `mesures ${v.signature.join('+') || '—'}`, `régularité ${v.regularity}`]
-    if (v.mesures_diction) notes.push(`avec ˌ ${v.mesures_diction.map(p => p.length > 1 ? `(${p.join('+')})` : p[0]).join('+')}, régularité ${v.gain_diction < 0 ? '−' : '+'}${String(Math.abs(v.gain_diction)).replace('.', ',')}`)
+    // avec des accents de diction ˌ : la mesure coupée entre parenthèses,
+    // la régularité comptée avec eux (comme l’éditeur)
+    const mesures = v.mesures_diction ? v.mesures_diction.map(p => p.length > 1 ? `(${p.join('+')})` : p[0]).join('+') : (v.signature.join('+') || '—')
+    const reg = v.mesures_diction ? String(Math.round((v.regularity + v.gain_diction) * 10) / 10).replace('.', ',') : v.regularity
+    const notes = [`${v.count} syll.`, `mesures ${mesures}`, `régularité ${reg}`]
     if (v.impose) notes.push('lecture corrigée à la main')
     out.push(`       ${notes.join(' · ')}`)
     for (const w of v.avertissements) out.push(`       ⚠ ${w}`)
