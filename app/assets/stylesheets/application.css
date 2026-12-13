@@ -299,7 +299,7 @@ button.onglet[aria-selected="true"] { background: var(--bg); border-color: var(-
 .ipa .gsep.cesure:not([data-coupe]) { cursor: default; }
 .ipa .meta { font: 12px var(--sans); color: var(--muted); font-variant-numeric: tabular-nums; }
 .ipa .meta.warn { color: var(--neg); }
-.ipa.serre .meta-reg, .ipa.tres-serre .meta-suite, .ipa.serre-max .meta:not(.warn) { display: none; }
+.ipa.serre .meta-mesures, .ipa.tres-serre .meta-mot, .ipa.serre-max .meta:not(.warn) { display: none; }
 
 /* gutter: number of other versions kept for a line */
 .cm-editor .cm-gutters { background: transparent; border: 0; }

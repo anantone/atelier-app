@@ -353,10 +353,11 @@ function colorKeys () { return [...colorMaps.sons.entries(), ...colorMaps.rimes.
 
 // Ligne phonétique trop longue pour sa place : les syllabes passent avant les
 // chiffres du vers, qu'on retrouve dans le panneau « Vers » et au survol du
-// compte. D'abord sans la régularité (serre), puis sans les mesures (comme
-// sur un téléphone ; tres-serre), enfin sans le compte, sauf s'il porte un
-// avertissement (⚠ ; serre-max). Les mesures restent tant qu'elles tiennent :
-// sans elles, un vers semblait ne pas avoir été analysé. Si les syllabes
+// compte. D'abord sans les mesures (serre) : elles s'allongent avec le
+// nombre de groupes et se lisent déjà aux « | » de la ligne ; la régularité,
+// courte, ne se lit nulle part ailleurs sur la ligne. Puis sans les mots
+// « syll. » et « rég. » (tres-serre : « 12 · 2,9 »), enfin sans chiffres,
+// sauf si le compte porte un avertissement (⚠ ; serre-max). Si les syllabes
 // débordent encore, elles défilent (glissé latéral du pavé ou de la souris,
 // Maj+molette, doigt), un fondu marquant le côté caché (marquerDefilement).
 const petitEcran = window.matchMedia('(max-width: 600px)')
@@ -475,13 +476,14 @@ function renderIpa (vi) {
   })
   const meta = document.createElement('span'); meta.className = 'meta'
   // sur un téléphone, seul le compte reste (CSS : .meta-suite) ; une ligne
-  // trop longue perd d'abord .meta-reg, puis les mesures (serrerIpa)
+  // trop longue perd d'abord .meta-mesures, puis les mots .meta-mot (serrerIpa)
+  const mot = texte => { const el = document.createElement('span'); el.className = 'meta-mot'; el.textContent = texte; return el }
   const suite = document.createElement('span'); suite.className = 'meta-suite'
-  const reg = document.createElement('span'); reg.className = 'meta-reg'
+  const mes = document.createElement('span'); mes.className = 'meta-mesures'
   const mesures = mesuresTexte(v)
-  reg.textContent = ` · rég. ${regularite(v)}`
-  suite.append(` · ${mesures}`, reg)
-  meta.append(`${v.count} syll.`, suite)
+  mes.textContent = ` · ${mesures}`
+  suite.append(mes, ' · ', mot('rég. '), regularite(v))
+  meta.append(String(v.count), mot(' syll.'), suite)
   meta.title = `${v.count} syll. · ${mesures} · rég. ${regularite(v)}` +
     (v.mesures_diction ? '\n(…) : mesure coupée par un accent de diction ˌ ; la régularité compte les ˌ à leur poids dans le score' : '')
   if (v.avertissements.length) { meta.classList.add('warn'); meta.title += '\n' + v.avertissements.join('\n'); meta.append(' ⚠') }
