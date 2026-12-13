@@ -494,6 +494,8 @@ class Analyseur
 
     poids = Claudel::Criteres::PatternsRythmiques::DEFAUTS.fetch(:poids_diction, 0.0)
     gain = poids * (Scansion::Rythme.score(fine) - Scansion::Rythme.score(sig))
+    # écho d'un ˌ avec la mesure d'un autre groupe : compté en entier, comme claudel
+    gain += (1 - poids) * Scansion::Rythme.echos_diction(analysis) if Scansion::Rythme.respond_to?(:echos_diction)
     [ decoupe, gain.round(1) ]
   end
 

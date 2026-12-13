@@ -356,18 +356,34 @@ function colorKeys () { return [...colorMaps.sons.entries(), ...colorMaps.rimes.
 // compte. D'abord sans la régularité (serre), puis sans les mesures (comme
 // sur un téléphone ; tres-serre), enfin sans le compte, sauf s'il porte un
 // avertissement (⚠ ; serre-max). Les mesures restent tant qu'elles tiennent :
-// sans elles, un vers semblait ne pas avoir été analysé.
+// sans elles, un vers semblait ne pas avoir été analysé. Si les syllabes
+// débordent encore, elles défilent (glissé latéral du pavé ou de la souris,
+// Maj+molette, doigt), un fondu marquant le côté caché (marquerDefilement).
+const petitEcran = window.matchMedia('(max-width: 600px)')
 function serrerIpa (el) {
   const syls = el.querySelector('.syls')
   if (!syls || !el.isConnected) return
   el.classList.remove('serre', 'tres-serre', 'serre-max')
-  // téléphone : les syllabes défilent, la ligne n'est pas coupée (CSS)
-  if (getComputedStyle(syls).overflowX !== 'hidden') return
-  const deborde = () => syls.scrollWidth > syls.clientWidth + 1
-  for (const niveau of ['serre', 'tres-serre', 'serre-max']) {
-    if (!deborde()) break
-    el.classList.add(niveau)
+  // téléphone : les chiffres sont déjà réduits au compte (CSS)
+  if (!petitEcran.matches) {
+    const deborde = () => syls.scrollWidth > syls.clientWidth + 1
+    for (const niveau of ['serre', 'tres-serre', 'serre-max']) {
+      if (!deborde()) break
+      el.classList.add(niveau)
+    }
   }
+  // une analyse redessine la ligne : elle reste où on l'avait fait défiler
+  const garde = defilementIpa.get(el.dataset.texte)
+  if (garde) syls.scrollLeft = garde
+  marquerDefilement(syls)
+}
+
+// Position de défilement des lignes phonétiques, par texte du vers.
+const defilementIpa = new Map()
+function marquerDefilement (syls) {
+  const reste = syls.scrollWidth - syls.clientWidth - syls.scrollLeft
+  syls.classList.toggle('suite-gauche', syls.scrollLeft > 1)
+  syls.classList.toggle('suite-droite', reste > 1)
 }
 
 function renderIpa (vi) {
@@ -391,7 +407,13 @@ function renderIpa (vi) {
     return root
   }
   root.dataset.vers = vi // double-clic : corriger la lecture
+  root.dataset.texte = texte
   const syls = document.createElement('span'); syls.className = 'syls'
+  syls.addEventListener('scroll', () => {
+    if (syls.scrollLeft > 0) defilementIpa.set(texte, syls.scrollLeft)
+    else defilementIpa.delete(texte)
+    marquerDefilement(syls)
+  }, { passive: true })
   v.syllables.forEach((s, si) => {
     const span = document.createElement('span'); span.className = 'syl'
     span.dataset.vi = vi; span.dataset.si = si
@@ -978,13 +1000,15 @@ function lectureBasculee (v, quoi = {}) {
 // Essai des accents de diction : la syllabe +accent+ bascule son accent de
 // diction (ˌ). Les accents de groupe suivent les groupes : la lecture ne
 // marque que le dernier (ˈ), pour rester une lecture marquée, et scansion
-// replace les autres.
+// replace les autres. Un clic sur ce dernier ˈ en fait un ˌ : un dernier
+// groupe de mots fonctionnels (« |-ˌle », enjambant) n'a alors plus
+// d'accent de groupe dans le vers ; ailleurs, scansion remet le ˈ.
 function lectureBasculeeDiction (v, { accent = -1, coupe = -1 } = {}) {
   const n = v.syllables.length
   const dernier = v.syllables.map(s => s.stress).lastIndexOf('phrase')
   return v.syllables.map((s, i) => {
     const diction = (s.stress === 'diction') !== (i === accent)
-    const marque = i === dernier ? 'ˈ' : diction ? 'ˌ' : ''
+    const marque = i === dernier ? (i === accent ? 'ˌ' : 'ˈ') : diction ? 'ˌ' : ''
     const fin = i < n - 1 && (!!s.group_end !== (i === coupe))
     return marque + s.text + (fin ? ' |' : '')
   }).join('-')
@@ -2078,8 +2102,12 @@ function initControls () {
     else {
       const si = Number(el.dataset.si)
       const v = analysis && analysis.verses[vi]
-      // essai des accents de diction : l'accent de groupe suit sa fin de groupe
-      if (analysis && analysis.diction && v && v.syllables[si] && v.syllables[si].stress === 'phrase') return
+      // essai des accents de diction : l'accent de groupe suit sa fin de
+      // groupe, sauf celui du dernier groupe, qui peut devenir un ˌ (groupe
+      // enjambant de mots fonctionnels : « |-ˌle » ; ailleurs scansion le remet)
+      const dernierGroupe = v && !v.syllables.slice(si, -1).some(s => s.group_end)
+      if (analysis && analysis.diction && v && v.syllables[si] && v.syllables[si].stress === 'phrase' &&
+          !dernierGroupe) return
       basculerSurLaLigne(vi, { accent: si })
     }
   })

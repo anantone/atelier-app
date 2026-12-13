@@ -265,7 +265,12 @@ button.onglet[aria-selected="true"] { background: var(--bg); border-color: var(-
 .ipa-layer { pointer-events: none; }
 
 .ipa { position: absolute; height: 26px; display: flex; align-items: baseline; gap: 16px; font: 15px/26px var(--ipa); color: var(--ipa-ink); white-space: nowrap; }
-.ipa .syls { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ipa .syls { flex: 0 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; pointer-events: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.ipa .syls::-webkit-scrollbar { display: none; }
+/* un long vers défile (glissé latéral, Maj+molette) ; un fondu montre le côté caché */
+.ipa .syls.suite-droite { mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.ipa .syls.suite-gauche { mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
+.ipa .syls.suite-gauche.suite-droite { mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
 .ipa .meta { flex: none; margin-left: auto; }
 .ipa .ph, .ipa .syl, .ipa .meta, .ipa .sep, .ipa .gsep { pointer-events: auto; }
 .ipa:not(.edition) { pointer-events: auto; user-select: none; } /* double-clic : corriger la lecture */
@@ -375,9 +380,6 @@ button.onglet[aria-selected="true"] { background: var(--bg); border-color: var(-
   .cm-editor .cm-placeholder { text-indent: 0; }
   .ipa { font-size: 13px; gap: 8px; }
   .ipa .meta-suite { display: none; }
-  /* la ligne phonétique d'un long vers défile au doigt, au lieu de finir en « … » */
-  .ipa .syls { overflow-x: auto; text-overflow: clip; pointer-events: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
-  .ipa .syls::-webkit-scrollbar { display: none; }
   .cm-apport-gutter .cm-gutterElement { padding: 0 4px 0 6px; }
   .apport-bar { width: 16px; }
   .cm-versions-gutter .cm-gutterElement { padding: 0 4px 0 0; }
