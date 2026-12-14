@@ -283,12 +283,6 @@ button.onglet[aria-selected="true"] { background: var(--bg); border-color: var(-
 .ipa .stress { color: var(--ink); }
 /* accent de diction (essai) : plus faible que l'accent de groupe */
 .ipa .stress.diction { color: var(--muted); }
-/* écran tactile : la syllabe touchée et son menu (menuSyllabe) */
-.ipa .syl.choisie { background: color-mix(in srgb, var(--accent) 22%, transparent); outline: 2px solid var(--accent); }
-#menu-syllabe { position: fixed; z-index: 50; display: flex; flex-direction: column; gap: 4px; min-width: 220px; max-width: calc(100vw - 16px); padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 16px rgb(0 0 0 / .18); font: 15px var(--sans); }
-#menu-syllabe .titre { font: 15px var(--ipa); color: var(--muted); padding: 0 4px 2px; }
-#menu-syllabe button { min-height: 44px; padding: 6px 12px; text-align: left; font: inherit; color: var(--ink); }
-#menu-syllabe button:disabled { color: var(--muted); cursor: default; }
 .ipa .sep { opacity: .45; padding: 0 1px; }
 .ipa .gsep { padding: 0 4px; opacity: .7; }
 .ipa .gsep.cesure.traversee { opacity: .3; }
