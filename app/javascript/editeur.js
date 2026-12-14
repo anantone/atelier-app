@@ -1023,6 +1023,77 @@ function basculerSurLaLigne (vi, quoi) {
   imposerLecture(texte, lectureBasculee(v, quoi))
 }
 
+// Écran tactile : un menu pour la syllabe la plus proche du doigt (+x+, dans
+// la rangée de syllabes +rangee+), avec ce qu'un clic fait sur un ordinateur :
+// basculer son accent, couper ou réunir le groupe avant ou après elle,
+// corriger la lecture. La syllabe choisie reste marquée tant que le menu est
+// ouvert, pour voir si le doigt a pris la bonne.
+function menuSyllabe (rangee, x) {
+  fermerMenuSyllabe()
+  const syls = [...rangee.querySelectorAll('.syl[data-si]')]
+  if (!syls.length) return
+  const centre = el => { const r = el.getBoundingClientRect(); return r.left + r.width / 2 }
+  const el = syls.reduce((a, b) => Math.abs(centre(b) - x) < Math.abs(centre(a) - x) ? b : a)
+  const vi = Number(el.dataset.vi)
+  const si = Number(el.dataset.si)
+  const v = analysis && analysis.verses[vi]
+  if (!v || !v.syllables[si]) return
+  const s = v.syllables[si]
+  const dernierGroupe = !v.syllables.slice(si, -1).some(t => t.group_end)
+  const actions = []
+  // l'accent : mêmes règles qu'un clic (accent de groupe : il suit sa fin de groupe)
+  if (analysis.diction) {
+    if (s.stress === 'diction') actions.push(['Ôter l’accent de diction ˌ', { accent: si }])
+    else if (s.stress === 'phrase' && !dernierGroupe) actions.push(['Accent de groupe ˈ : il suit la fin du groupe', null])
+    else if (s.stress === 'phrase') actions.push(['Faire de cet accent ˈ un accent de diction ˌ', { accent: si }])
+    else actions.push(['Ajouter un accent de diction ˌ', { accent: si }])
+  } else {
+    actions.push([s.stress ? 'Ôter l’accent ˈ' : 'Accentuer ˈ', { accent: si }])
+  }
+  // les séparateurs de part et d'autre (sauf une césure au milieu d'un mot)
+  const coupe = (i, cote) => {
+    if (!rangee.querySelector(`[data-coupe="${i}"]`)) return
+    actions.push([v.syllables[i].group_end ? `Réunir avec le groupe ${cote === 'avant' ? 'précédent' : 'suivant'}`
+      : `Finir un groupe ${cote} cette syllabe`, { coupe: i }])
+  }
+  if (si > 0) coupe(si - 1, 'avant')
+  if (si < v.syllables.length - 1) coupe(si, 'après')
+
+  el.classList.add('choisie')
+  const menu = document.createElement('div')
+  menu.id = 'menu-syllabe'
+  menu.setAttribute('role', 'menu')
+  menu.setAttribute('aria-label', `Syllabe « ${el.textContent} »`)
+  menu.innerHTML = `<div class="titre">« ${esc(el.textContent)} »</div>`
+  const bouton = (texte, faire) => {
+    const b = document.createElement('button')
+    b.type = 'button'; b.setAttribute('role', 'menuitem'); b.textContent = texte
+    if (faire) b.addEventListener('click', () => { fermerMenuSyllabe(); faire() })
+    else { b.disabled = true }
+    menu.append(b)
+  }
+  for (const [texte, quoi] of actions) bouton(texte, quoi && (() => basculerSurLaLigne(vi, quoi)))
+  bouton('Corriger la lecture ✎', () => ouvrirLecture(vi))
+  document.body.append(menu)
+  // sous la syllabe, dans l'écran ; au-dessus s'il n'y a pas la place
+  const r = el.getBoundingClientRect()
+  const l = Math.min(Math.max(8, r.left + r.width / 2 - menu.offsetWidth / 2), window.innerWidth - menu.offsetWidth - 8)
+  const bas = r.bottom + 6 + menu.offsetHeight <= window.innerHeight - 8
+  menu.style.left = `${l}px`
+  menu.style.top = `${bas ? r.bottom + 6 : Math.max(8, r.top - 6 - menu.offsetHeight)}px`
+}
+
+function fermerMenuSyllabe () {
+  const menu = document.getElementById('menu-syllabe')
+  if (!menu) return
+  menu.remove()
+  for (const el of document.querySelectorAll('.ipa .syl.choisie')) el.classList.remove('choisie')
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') fermerMenuSyllabe() })
+// la ligne défile ou se redessine : le menu ne pointerait plus sur la syllabe
+document.addEventListener('scroll', fermerMenuSyllabe, true)
+window.addEventListener('resize', fermerMenuSyllabe)
+
 function imposerLecture (texte, lecture) {
   lecture = lecture && lecture.normalize('NFC')
   if (!texte) return
@@ -2076,9 +2147,14 @@ function initControls () {
     const ligne = e.target.closest('.ipa[data-vers]')
     if (!ligne || e.target.closest('button')) return null
     if (settings.layers.rythme && e.target.closest('[data-vi]')) return null
+    // écran tactile : un toucher sur les syllabes ouvre leur menu (menuSyllabe)
+    if (settings.layers.rythme && ecranTactile.matches && e.target.closest('.syls')) return null
     return ligne
   }
-  document.addEventListener('mousedown', e => { if (surLaLigne(e)) e.preventDefault() }) // ni sélection, ni perte du focus
+  // ni sélection, ni perte du focus ; sur un écran tactile, ni clavier ouvert par un toucher des syllabes
+  document.addEventListener('mousedown', e => {
+    if (surLaLigne(e) || (ecranTactile.matches && e.target.closest('.ipa .syls, #menu-syllabe'))) e.preventDefault()
+  })
   document.addEventListener('dblclick', e => {
     const ligne = surLaLigne(e)
     if (!ligne) return
@@ -2096,6 +2172,15 @@ function initControls () {
   // clic sur la ligne phonétique : une syllabe bascule son accent, un
   // séparateur la fin de groupe (la lecture du vers devient corrigée)
   document.addEventListener('click', e => {
+    if (!e.target.closest('#menu-syllabe')) fermerMenuSyllabe()
+    // écran tactile : syllabes et séparateurs sont trop fins pour le doigt ;
+    // le toucher choisit la syllabe la plus proche et ouvre son menu
+    const rangee = ecranTactile.matches && settings.layers.rythme && e.target.closest('.ipa .syls')
+    if (rangee) {
+      e.preventDefault()
+      menuSyllabe(rangee, e.clientX)
+      return
+    }
     const el = e.target.closest('.ipa [data-vi]')
     if (!el || !settings.layers.rythme) return
     e.preventDefault()
