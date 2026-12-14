@@ -490,7 +490,7 @@ function renderIpa (vi) {
   const editer = document.createElement('button')
   editer.type = 'button'; editer.className = 'editer-lecture' + (v.impose ? ' impose' : ''); editer.innerHTML = icone('crayon')
   editer.dataset.lecture = vi
-  editer.title = (v.impose ? 'Lecture corrigée à la main — la modifier' : 'Corriger la lecture') + ' (Alt+L, ou double-clic à côté des syllabes)'
+  editer.title = (v.impose ? 'Lecture corrigée à la main — la modifier' : 'Corriger la lecture') + (ecranTactile.matches ? '' : ' (clic droit sur la ligne phonétique, ou Alt+L)')
   editer.setAttribute('aria-label', editer.title)
   root.append(syls, editer, meta)
   return root
@@ -2079,6 +2079,15 @@ function initControls () {
     return ligne
   }
   document.addEventListener('mousedown', e => { if (surLaLigne(e)) e.preventDefault() }) // ni sélection, ni perte du focus
+  // clic droit n'importe où sur la ligne phonétique (syllabes comprises) :
+  // la corriger, sans avoir à mettre le curseur sur le vers comme pour Alt+L.
+  // Pas sur un écran tactile, où l'appui long est pour les accents.
+  document.addEventListener('contextmenu', e => {
+    if (ecranTactile.matches) return
+    const ligne = e.target.closest('.ipa[data-vers]')
+    if (!ligne || e.target.closest('input, textarea')) return
+    if (ouvrirLecture(Number(ligne.dataset.vers))) e.preventDefault()
+  })
   document.addEventListener('dblclick', e => {
     const ligne = surLaLigne(e)
     if (!ligne) return
@@ -2094,24 +2103,81 @@ function initControls () {
     view.focus()
   })
   // clic sur la ligne phonétique : une syllabe bascule son accent, un
-  // séparateur la fin de groupe (la lecture du vers devient corrigée)
+  // séparateur la fin de groupe (la lecture du vers devient corrigée). Sur un
+  // écran tactile, toucher une syllabe ne fait rien : son accent bascule par
+  // un appui long (appuiLong, plus bas), les syllabes étant trop étroites
+  // pour un doigt.
   document.addEventListener('click', e => {
     const el = e.target.closest('.ipa [data-vi]')
     if (!el || !settings.layers.rythme) return
     e.preventDefault()
+    if (Date.now() < clicApresAppui) return // le relâché d'un appui long
     const vi = Number(el.dataset.vi)
     if (el.dataset.coupe != null) basculerSurLaLigne(vi, { coupe: Number(el.dataset.coupe) })
-    else {
-      const si = Number(el.dataset.si)
-      const v = analysis && analysis.verses[vi]
-      // essai des accents de diction : l'accent de groupe suit sa fin de
-      // groupe, sauf celui du dernier groupe, qui peut devenir un ˌ (groupe
-      // enjambant de mots fonctionnels : « |-ˌle » ; ailleurs scansion le remet)
-      const dernierGroupe = v && !v.syllables.slice(si, -1).some(s => s.group_end)
-      if (analysis && analysis.diction && v && v.syllables[si] && v.syllables[si].stress === 'phrase' &&
-          !dernierGroupe) return
-      basculerSurLaLigne(vi, { accent: si })
+    else if (!ecranTactile.matches) basculerAccent(vi, Number(el.dataset.si))
+  })
+  appuiLong()
+}
+
+// Accent d'une syllabe, par un clic ou un appui long.
+function basculerAccent (vi, si) {
+  const v = analysis && analysis.verses[vi]
+  // essai des accents de diction : l'accent de groupe suit sa fin de
+  // groupe, sauf celui du dernier groupe, qui peut devenir un ˌ (groupe
+  // enjambant de mots fonctionnels : « |-ˌle » ; ailleurs scansion le remet)
+  const dernierGroupe = v && !v.syllables.slice(si, -1).some(s => s.group_end)
+  if (analysis && analysis.diction && v && v.syllables[si] && v.syllables[si].stress === 'phrase' &&
+      !dernierGroupe) return
+  basculerSurLaLigne(vi, { accent: si })
+}
+
+// Écran tactile : un appui long sur la rangée de syllabes bascule l'accent de
+// la syllabe la plus proche du doigt, marquée (.appui) dès que le doigt se
+// pose. Un doigt qui bouge (défilement) ou se lève avant DUREE_APPUI_LONG
+// annule. Le clic qui suit le relâché est ignoré (clicApresAppui), pour ne
+// pas basculer aussi un séparateur sous le doigt.
+const DUREE_APPUI_LONG = 450 // ms
+let clicApresAppui = 0
+function appuiLong () {
+  let appui = null // { el, x, y, minuteur }
+  const finir = () => {
+    if (!appui) return
+    clearTimeout(appui.minuteur)
+    appui.el.classList.remove('appui')
+    appui = null
+  }
+  document.addEventListener('pointerdown', e => {
+    finir()
+    if (e.pointerType !== 'touch' || !settings.layers.rythme) return
+    const rangee = e.target.closest('.ipa .syls')
+    if (!rangee) return
+    const syls = [...rangee.querySelectorAll('.syl[data-si]')]
+    if (!syls.length) return
+    const centre = s => { const r = s.getBoundingClientRect(); return r.left + r.width / 2 }
+    const el = syls.reduce((a, b) => Math.abs(centre(b) - e.clientX) < Math.abs(centre(a) - e.clientX) ? b : a)
+    el.classList.add('appui')
+    appui = {
+      el,
+      x: e.clientX,
+      y: e.clientY,
+      minuteur: setTimeout(() => {
+        const vi = Number(el.dataset.vi)
+        const si = Number(el.dataset.si)
+        finir()
+        clicApresAppui = Date.now() + 800
+        if (navigator.vibrate) navigator.vibrate(15)
+        basculerAccent(vi, si)
+      }, DUREE_APPUI_LONG)
     }
+  })
+  document.addEventListener('pointermove', e => {
+    if (appui && Math.hypot(e.clientX - appui.x, e.clientY - appui.y) > 10) finir()
+  })
+  document.addEventListener('pointerup', finir)
+  document.addEventListener('pointercancel', finir) // le navigateur défile
+  // ni menu « copier », ni sélection du texte phonétique sous un appui long
+  document.addEventListener('contextmenu', e => {
+    if (ecranTactile.matches && e.target.closest('.ipa .syls')) e.preventDefault()
   })
 }
 

@@ -399,9 +399,15 @@ button.onglet[aria-selected="true"] { background: var(--bg); border-color: var(-
   .aide-bulle { left: 10px; right: 10px; max-width: none; }
 }
 
-/* écran tactile : pas de raccourcis Alt à annoncer */
+/* écran tactile : pas de raccourcis Alt à annoncer, ni l'aide pour la souris */
+.aide-tactile { display: none; }
 @media (pointer: coarse) {
+  .aide-tactile { display: inline; }
   .raccourci { display: none; }
+  /* l'appui long sur une syllabe bascule son accent (appuiLong) */
+  .ipa .syls { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .aide-ordi { display: none; }
+  .ipa .syl.appui { background: color-mix(in srgb, var(--accent) 22%, transparent); outline: 2px solid var(--accent); }
 }
 
 /* import d'une calibration (Réglages) */
