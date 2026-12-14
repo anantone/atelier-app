@@ -2104,9 +2104,9 @@ function initControls () {
   })
   // clic sur la ligne phonétique : une syllabe bascule son accent, un
   // séparateur la fin de groupe (la lecture du vers devient corrigée). Sur un
-  // écran tactile, toucher une syllabe ne fait rien : son accent bascule par
-  // un appui long (appuiLong, plus bas), les syllabes étant trop étroites
-  // pour un doigt.
+  // écran tactile, les séparateurs sont trop étroits pour un doigt : toucher
+  // une syllabe y finit ou rouvre le groupe (finDeGroupeTouchee), l'accent
+  // bascule par un appui long (appuiLong, plus bas).
   document.addEventListener('click', e => {
     const el = e.target.closest('.ipa [data-vi]')
     if (!el || !settings.layers.rythme) return
@@ -2115,8 +2115,29 @@ function initControls () {
     const vi = Number(el.dataset.vi)
     if (el.dataset.coupe != null) basculerSurLaLigne(vi, { coupe: Number(el.dataset.coupe) })
     else if (!ecranTactile.matches) basculerAccent(vi, Number(el.dataset.si))
+    else {
+      const c = finDeGroupeTouchee(analysis && analysis.verses[vi], Number(el.dataset.si))
+      if (c != null) basculerSurLaLigne(vi, { coupe: c })
+    }
   })
   appuiLong()
+}
+
+// Écran tactile : la coupure que bascule la syllabe +si+ touchée, celle après
+// elle, ou après l'e muet qui la suit dans son mot (un groupe finit après son
+// e final, son accent sur la syllabe d'avant). Rien pour un e muet, qui ne
+// porte pas l'accent, ni pour une syllabe au milieu d'un mot, ni au bout du
+// vers (son dernier groupe y finit toujours).
+const eMuet = s => s.phones.includes('ə')
+function finDeGroupeTouchee (v, si) {
+  const s = v && v.syllables[si]
+  if (!s || eMuet(s)) return null
+  const n = v.syllables.length
+  const memeMot = t => s.word != null && t.word === s.word
+  let c = si
+  while (c + 1 < n && memeMot(v.syllables[c + 1]) && eMuet(v.syllables[c + 1])) c++
+  if (c + 1 >= n || memeMot(v.syllables[c + 1])) return null
+  return c
 }
 
 // Accent d'une syllabe, par un clic ou un appui long.

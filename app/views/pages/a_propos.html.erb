@@ -13,6 +13,25 @@
     scores de <a href="https://github.com/anantone/claudel">claudel</a>. Les règles ne sont jamais justes à
     100 % : on peut corriger la lecture d'un vers à la main.</p>
 
+  <%# les définitions de scansion (README, « accent de phrase » ; règle 3.6 pour la diction) %>
+  <h3>Accents de groupe<% if Analyseur.diction? %> et de diction<% end %></h3>
+  <p>Sous chaque vers, la ligne phonétique le découpe en <b>groupes rythmiques</b>, séparés par « | » : un
+    groupe de sens, c'est-à-dire un mot plein avec ses déterminants, pronoms, auxiliaires et négation. Chaque
+    groupe porte un <b>accent de groupe</b> (ˈ) sur sa dernière syllabe prononcée, jamais sur un e muet ;
+    celui du dernier groupe tombe sur la rime. Ces accents font la pulsation du vers et en découpent les
+    mesures.</p>
+  <% if Analyseur.diction? %>
+  <p>Un groupe long ne se dit pas d'une traite. Quand quatre syllabes ou plus (parfois trois) restent sans
+    accent, l'atelier ajoute un <b>accent de diction</b> (ˌ), plus faible, là où la voix le mettrait le plus
+    volontiers, de préférence sur un mot plein. Il ne coupe pas le groupe, mais il compte, pour une part,
+    dans le score de rythme.</p>
+  <% end %>
+  <p>Si un accent ou une coupe ne correspond pas à votre façon de dire le vers, corrigez-les sur la ligne
+    phonétique. Avec une souris, un clic sur une syllabe <%= Analyseur.diction? ? "lui donne ou lui ôte un accent de diction" : "lui donne ou lui ôte un accent" %>,
+    entre deux syllabes il coupe ou réunit les groupes. Sur un écran tactile, toucher une syllabe y finit ou
+    rouvre son groupe, et un appui long <%= Analyseur.diction? ? "lui donne ou lui ôte un accent de diction" : "lui donne ou lui ôte un accent" %>.<% if Analyseur.diction? %>
+    L'accent de groupe suit toujours la fin du groupe.<% end %> Le « ? » de l'éditeur rappelle ces gestes.</p>
+
   <h3>Les calibrations</h3>
   <p>Un score calibré se lit en écarts-types par rapport au poème moyen d'un corpus, et chaque critère en rang
     dans ce corpus : « 85 % » veut dire plus dense que 85 % de ses poèmes. Trois calibrations sont

@@ -58,7 +58,7 @@
                 aria-label="Aide : corriger la lecture" title="Lecture : un clic droit sur la ligne phonétique, ou le crayon à son bout, pour la corriger ; un clic sur une syllabe <%= accent %>, entre deux syllabes <%= groupe %>.">?</button>
         <div id="aide-lecture-texte" class="aide-bulle small" role="note" hidden>
           <span class="aide-ordi">Lecture : un clic droit sur la ligne phonétique, ou <svg class="icone-texte" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="crayon"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg> à son bout, pour la corriger ; un clic sur une syllabe <%= accent %>, entre deux syllabes <%= groupe %>.</span>
-          <span class="aide-tactile">Lecture : <svg class="icone-texte" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="crayon"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg> au bout de la ligne phonétique pour la corriger ; un appui long sur une syllabe <%= accent %>, toucher entre deux syllabes <%= groupe %>.</span>
+          <span class="aide-tactile">Lecture : <svg class="icone-texte" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="crayon"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg> au bout de la ligne phonétique pour la corriger ; toucher une syllabe y finit ou rouvre son groupe<%= Analyseur.diction? ? ", dont l’accent (ˈ) suit" : "" %> ; un appui long <%= accent %>.</span>
         </div>
       </div>
       <div id="editor"></div>
