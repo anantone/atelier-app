@@ -72,6 +72,11 @@ class RequeteAnalyseTest < ActiveSupport::TestCase
     assert_raises(RequeteAnalyse::Invalide) { RequeteAnalyse.new({ "lines" => "a" }) }
   end
 
+  test "l'ancienne clé patterns_rythmiques est lue comme motifs_rythmiques" do
+    req = RequeteAnalyse.new({ "lines" => [ "a" ], "weights" => { "patterns_rythmiques" => 2 } })
+    assert_equal({ motifs_rythmiques: 2.0 }, req.poids)
+  end
+
   test "poids bornés, clés inconnues ignorées, non-nombres refusés" do
     req = RequeteAnalyse.new({ "lines" => [ "a" ], "weights" => { "rimes" => 99, "echos" => -1, "autre" => 1 } })
     assert_equal({ rimes: 3.0, echos: 0.0 }, req.poids)

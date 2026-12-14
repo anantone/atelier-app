@@ -83,7 +83,7 @@ def params_alea
         "registre" => %w[soutenu soutenu parle].sample(random: R),
         "calibration" => %w[reference reference moderne classique none].sample(random: R) }
   if R.rand < 0.25
-    p["weights"] = %w[rimes echos insistances patterns_rythmiques].to_h { |k| [ k, [ 0, 0, 0.5, 1, 3, 2.5 ].sample(random: R) ] }
+    p["weights"] = %w[rimes echos insistances motifs_rythmiques].to_h { |k| [ k, [ 0, 0, 0.5, 1, 3, 2.5 ].sample(random: R) ] }
   end
   if R.rand < 0.3 && lignes.any?
     p["transcriptions"] = lignes.sample(R.rand(1..3), random: R).to_h { |l| [ l, lecture_alea ] }
@@ -172,7 +172,7 @@ diriges.each do |nom, lignes|
   end
   essayer.call("dirigé : #{nom} (parlé)", base.merge("lines" => lignes, "mode" => "contemporain", "registre" => "parle"))
   essayer.call("dirigé : #{nom} (poids nuls)",
-               base.merge("lines" => lignes, "weights" => { "rimes" => 0, "echos" => 0, "insistances" => 0, "patterns_rythmiques" => 0 }))
+               base.merge("lines" => lignes, "weights" => { "rimes" => 0, "echos" => 0, "insistances" => 0, "motifs_rythmiques" => 0 }))
 end
 
 # lectures imposées dirigées

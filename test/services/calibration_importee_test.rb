@@ -10,8 +10,14 @@ class CalibrationImporteeTest < ActiveSupport::TestCase
     # le n du fichier livré, quel qu'il soit (il change à chaque recalibration de claudel)
     assert_equal JSON.parse(REFERENCE)["n"], cal.n
     assert cal.n.positive?
-    assert_equal %i[rimes echos insistances patterns_rythmiques], cal.stats.keys
+    assert_equal %i[rimes echos insistances motifs_rythmiques], cal.stats.keys
     assert_equal cal.compacte, CalibrationImportee.depuis_compacte(JSON.parse(JSON.generate(cal.compacte))).compacte
+  end
+
+  test "une calibration d'avant le changement de nom (patterns_rythmiques) est acceptée" do
+    ancienne = modifier { |d| d["stats"]["patterns_rythmiques"] = d["stats"].delete("motifs_rythmiques") }
+    cal = CalibrationImportee.depuis_fichier(ancienne)
+    assert_equal CalibrationImportee.depuis_fichier(REFERENCE).compacte, cal.compacte
   end
 
   test "la forme compacte donne les mêmes scores que la calibration livrée" do

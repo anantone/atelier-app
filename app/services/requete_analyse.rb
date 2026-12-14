@@ -139,6 +139,7 @@ class RequeteAnalyse
 
     valeur.each_with_object({}) do |(cle, v), h|
       cle = cle.to_s.to_sym
+      cle = Analyseur::ANCIENNES_CLES_CRITERES.fetch(cle, cle)
       next unless Analyseur::ETIQUETTES_CRITERES.key?(cle)
 
       nombre = Float(v, exception: false)

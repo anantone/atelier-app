@@ -218,7 +218,7 @@ class AnalyseurTest < ActiveSupport::TestCase
     res[:criteria].each do |c|
       assert_in_delta c[:raw], apports.sum { _1[:criteria][c[:key]] }, 1e-9
     end
-    rythme = res[:criteria].find { _1[:key] == :patterns_rythmiques }
+    rythme = res[:criteria].find { _1[:key] == :motifs_rythmiques }
     assert_in_delta rythme[:raw], res[:rhythm].sum { _1[:total] }, 1e-9
     assert res[:rhythm].all? { _1[:id].match?(/\Am\d+\z/) && _1[:verses].all? { |v| v.between?(0, 2) } }
   end
@@ -226,8 +226,8 @@ class AnalyseurTest < ActiveSupport::TestCase
   test "poids par défaut selon le régime quand on n'en envoie pas, poids envoyés sinon" do
     vers = [ "Mon enfant, ma sœur,", "Songe à la douceur" ]
     poids = ->(**p) { Analyseur.instance.analyser(requete(vers, **p))[:criteria].to_h { [ _1[:key], _1[:weight] ] } }
-    assert_equal({ rimes: 0.5, echos: 1.0, insistances: 0.5, patterns_rythmiques: 1.0 }, poids.(mode: "contemporain"))
-    assert_equal({ rimes: 1.0, echos: 0.5, insistances: 0.5, patterns_rythmiques: 1.0 }, poids.(mode: "classique"))
+    assert_equal({ rimes: 0.5, echos: 1.0, insistances: 0.5, motifs_rythmiques: 1.0 }, poids.(mode: "contemporain"))
+    assert_equal({ rimes: 1.0, echos: 0.5, insistances: 0.5, motifs_rythmiques: 1.0 }, poids.(mode: "classique"))
     assert_equal 2.0, poids.(mode: "contemporain", weights: { "rimes" => 2 })[:rimes]
   end
 

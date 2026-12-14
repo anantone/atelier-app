@@ -32,8 +32,12 @@ class Analyseur
     rimes: "Rimes et rimes internes",
     echos: "Échos de syllabes",
     insistances: "Assonances et allitérations",
-    patterns_rythmiques: "Patterns rythmiques"
+    motifs_rythmiques: "Motifs rythmiques"
   }.freeze
+
+  # Anciennes clés de critères (poids et calibrations importées d'avant le
+  # changement de nom), lues sous leur nom d'aujourd'hui.
+  ANCIENNES_CLES_CRITERES = { patterns_rythmiques: :motifs_rythmiques }.freeze
 
   FICHIERS_CALIBRATION = {
     "reference" => "calibration.json",
@@ -492,7 +496,7 @@ class Analyseur
     end
     return unless reste.empty?
 
-    poids = Claudel::Criteres::PatternsRythmiques::DEFAUTS.fetch(:poids_diction, 0.0)
+    poids = Claudel::Criteres::MotifsRythmiques::DEFAUTS.fetch(:poids_diction, 0.0)
     gain = poids * (Scansion::Rythme.score(fine) - Scansion::Rythme.score(sig))
     # écho d'un ˌ avec la mesure d'un autre groupe : compté en entier, comme claudel
     gain += (1 - poids) * Scansion::Rythme.echos_diction(analysis) if Scansion::Rythme.respond_to?(:echos_diction)
@@ -560,7 +564,7 @@ class Analyseur
   # Motifs du critère rythmique : vers réguliers (type « vers ») et signature
   # dominante reprise (« recurrence »), avec les indices de leurs vers.
   def motifs_rythmiques(result)
-    motifs = result.criteres.dig(:patterns_rythmiques, :repetitions) || []
+    motifs = result.criteres.dig(:motifs_rythmiques, :repetitions) || []
     motifs.select { |m| m.total.positive? }.each_with_index.map do |m, i|
       { id: "m#{i}", type: m.type, signature: m.signature, verses: m.vers, value: m.valeur, total: m.total,
         diction: m.respond_to?(:diction) && m.diction ? true : false }

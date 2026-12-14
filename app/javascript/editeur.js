@@ -3,7 +3,7 @@ import {
   EditorView, Decoration, keymap, layer, drawSelection, highlightActiveLine, placeholder, gutter, GutterMarker
 } from '@codemirror/view'
 import { history, defaultKeymap, historyKeymap } from '@codemirror/commands'
-import { exporterTravail, lireTravail, rapportTexte } from './travail.js'
+import { exporterTravail, lireTravail, rapportTexte, ANCIENNES_CLES } from './travail.js'
 import { pont } from './pont_natif.js'
 
 // ---------------------------------------------------------------------------
@@ -90,20 +90,33 @@ const colorMaps = { sons: new Map(), rimes: new Map() } // stable form -> palett
 const POSITION_LABELS = { fin_de_vers: 'fin de vers', cesure: 'césure', groupe: 'fin de groupe' }
 // ponctuation collée à un mot (espaces fines ou insécables comprises) : « mort, », « vie ! »
 const PONCTUATION_APRES_MOT = /^([\s\u00a0\u202f]*)[.,;:!?…)\]}»”"]+/
-const CRIT_LABELS = { rimes: 'Rimes et rimes internes', echos: 'Échos de syllabes', insistances: 'Assonances et allitérations', patterns_rythmiques: 'Patterns rythmiques' }
-const CRIT_SHORT = { rimes: 'rimes', echos: 'échos', insistances: 'insistances', patterns_rythmiques: 'rythme' }
+const CRIT_LABELS = { rimes: 'Rimes et rimes internes', echos: 'Échos de syllabes', insistances: 'Assonances et allitérations', motifs_rythmiques: 'Motifs rythmiques' }
+const CRIT_SHORT = { rimes: 'rimes', echos: 'échos', insistances: 'insistances', motifs_rythmiques: 'rythme' }
 // Poids par défaut, choisis par claudel selon le régime du poème : en vers
 // classique, les rimes font la moitié des échos sonores, échos libres et
 // insistances un quart chacun, le rythme pèse autant que les rimes ; en vers
 // contemporain, rimes et échos libres échangent leurs poids. L'atelier
 // n'envoie ses poids que si on les a réglés (settings.weights non nul).
 const POIDS_PAR_REGIME = {
-  classique: { rimes: 1, echos: 0.5, insistances: 0.5, patterns_rythmiques: 1 },
-  contemporain: { rimes: 0.5, echos: 1, insistances: 0.5, patterns_rythmiques: 1 }
+  classique: { rimes: 1, echos: 0.5, insistances: 0.5, motifs_rythmiques: 1 },
+  contemporain: { rimes: 0.5, echos: 1, insistances: 0.5, motifs_rythmiques: 1 }
 }
+// Renomme sur place les anciennes clés de critères d'un objet (poids, stats
+// d'une calibration importée) gardé par le navigateur.
+function renommerCles (o) {
+  if (!o || typeof o !== 'object') return
+  for (const [cle, ancienne] of Object.entries(ANCIENNES_CLES)) {
+    if (!(ancienne in o)) continue
+    if (!(cle in o)) o[cle] = o[ancienne]
+    delete o[ancienne]
+  }
+}
+
 // réglages gardés par un navigateur : les anciens poids par défaut (ou des
-// poids d'avant les critères actuels) redeviennent « par défaut »
+// poids d'avant les critères actuels) redeviennent « par défaut » ; une
+// ancienne clé de critère (patterns_rythmiques) prend son nom d'aujourd'hui
 {
+  renommerCles(settings.weights)
   const w = settings.weights
   const egaux = (a, b) => Object.keys(b).every(k => Number(a[k]) === b[k])
   if (w && (!('rimes' in w) || egaux(w, POIDS_PAR_REGIME.classique))) settings.weights = null
@@ -121,6 +134,7 @@ function poidsEffectifs () {
 // ecart_type } } }. La forme compacte (stats, n) part avec chaque analyse ;
 // le nom donné ne quitte pas le navigateur.
 let importees = store.get('calibrations-importees', []).filter(c => c && typeof c.key === 'string' && c.stats)
+importees.forEach(c => renommerCles(c.stats))
 const saveImportees = () => store.set('calibrations-importees', importees)
 const importeeChoisie = () => importees.find(c => c.key === settings.calibration)
 
@@ -1202,11 +1216,11 @@ function renderReps () {
   }).join('')
 }
 
-// Onglet Rythme : motifs du critère « patterns rythmiques » (vers aux mesures
+// Onglet Rythme : motifs du critère « motifs rythmiques » (vers aux mesures
 // de même taille, signature dominante reprise), puis la signature de chaque vers.
 function rythmeHtml () {
   const motifs = index.rhythm
-  const crit = analysis.criteria.find(c => c.key === 'patterns_rythmiques')
+  const crit = analysis.criteria.find(c => c.key === 'motifs_rythmiques')
   const vers = (vi) => `v${vi + 1} « ${esc(texteDuVers(analysis.verses[vi]))} »`
   const items = motifs.map(m => {
     const share = crit && crit.raw > 0 ? Math.round(m.total / crit.raw * 100) : 0

@@ -90,6 +90,7 @@ class CalibrationImportee
   def lire_stats(valeur)
     raise Invalide, "calibration : statistiques (stats) manquantes" unless valeur.is_a?(Hash)
 
+    valeur = valeur.transform_keys { |k| Analyseur::ANCIENNES_CLES_CRITERES.fetch(k.to_s.to_sym, k).to_s }
     inconnus = valeur.keys.map(&:to_s) - CRITERES.map(&:to_s)
     raise Invalide, "calibration : critère inconnu « #{inconnus.first.to_s.truncate(30)} »" if inconnus.any?
 

@@ -12,7 +12,10 @@ export const VERSION = 1
 const LIMITES = { texte: 20000, titre: 200, lecture: 600, lectures: 200, vers: 300, versionsParVers: 20, lignes: 200, nomCalibration: 80 }
 const MODES = ['auto', 'classique', 'contemporain']
 const REGISTRES = ['soutenu', 'parle']
-const CRITERES = ['rimes', 'echos', 'insistances', 'patterns_rythmiques']
+const CRITERES = ['rimes', 'echos', 'insistances', 'motifs_rythmiques']
+// anciennes clés de critères, lues dans les fichiers d'avant le changement
+export const ANCIENNES_CLES = { motifs_rythmiques: 'patterns_rythmiques' }
+const valeurDe = (o, k) => o[k] ?? o[ANCIENNES_CLES[k]]
 
 // ---------------------------------------------------------------------------
 // export du travail complet (.json)
@@ -94,7 +97,7 @@ export function lireTravail (contenu) {
   if (estObjet(r.poids)) {
     reglages.poids = {}
     for (const k of CRITERES) {
-      const w = r.poids[k]
+      const w = valeurDe(r.poids, k)
       if (typeof w === 'number' && Number.isFinite(w)) reglages.poids[k] = Math.min(3, Math.max(0, w))
     }
   }
@@ -123,7 +126,7 @@ function lireCalibration (c) {
   if (!Number.isInteger(c.n) || c.n < 1) throw new Error('calibration importée : nombre de poèmes invalide')
   const stats = {}
   for (const k of CRITERES) {
-    const st = c.stats[k]
+    const st = valeurDe(c.stats, k)
     if (!estObjet(st) || ![st.moyenne, st.ecart_type].every(x => typeof x === 'number' && Number.isFinite(x))) {
       throw new Error(`calibration importée : critère « ${k} » invalide`)
     }
