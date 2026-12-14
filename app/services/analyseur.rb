@@ -244,8 +244,8 @@ class Analyseur
   # 2.1 f). Pour tout le bloc : détection du régime, analyse, variantes.
   def tous_les_nombres(&bloc) = Scansion.avec_nombres(:tous) { avec_diction(&bloc) }
 
-  # Essai des accents de diction (config.x.accents_diction, en
-  # développement) : scansion les place et lit « ˌ » dans les lectures ;
+  # Accents de diction (config.x.accents_diction, en développement et en
+  # production) : scansion les place et lit « ˌ » dans les lectures ;
   # l'accent de groupe suit alors son groupe.
   def avec_diction(&bloc)
     self.class.diction? ? Scansion.avec_diction(&bloc) : bloc.call

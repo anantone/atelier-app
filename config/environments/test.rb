@@ -47,4 +47,8 @@ Rails.application.configure do
 
   # Raise error when a before_action's only/except options reference missing actions.
   config.action_controller.raise_on_missing_callback_actions = true
+
+  # Accents de diction, comme en développement et en production : les
+  # calibrations livrées de claudel (depuis 0.9.1) sont faites avec.
+  config.x.accents_diction = true
 end

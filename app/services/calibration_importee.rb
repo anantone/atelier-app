@@ -34,7 +34,7 @@ class CalibrationImportee
 
     calibration = new(donnees)
     reglages = donnees["reglages"]
-    unless reglages.is_a?(Hash) && Claudel::Calibration.new(reglages: JSON.parse(JSON.generate(reglages), symbolize_names: true)).correspond?({})
+    unless reglages.is_a?(Hash) && reglages_de_l_atelier?(reglages)
       raise Invalide, "cette calibration a été faite avec d'autres réglages de claudel que ceux de l'atelier : " \
                       "ses scores ne seraient pas comparables (refaites-la avec les réglages par défaut)"
     end
@@ -43,6 +43,17 @@ class CalibrationImportee
   rescue JSON::ParserError, JSON::NestingError
     raise Invalide, "fichier JSON mal formé"
   end
+
+  # Les réglages de claudel de l'atelier, accents de diction compris : avec
+  # eux (Analyseur.diction?), une calibration doit avoir été faite avec
+  # (claudel --diction), sans eux, sans.
+  def self.reglages_de_l_atelier?(reglages)
+    calibration = Claudel::Calibration.new(reglages: JSON.parse(JSON.generate(reglages), symbolize_names: true))
+    return calibration.correspond?({}) unless Analyseur.diction?
+
+    Scansion.avec_diction { calibration.correspond?({}) }
+  end
+  private_class_method :reglages_de_l_atelier?
 
   # Forme compacte renvoyée par le navigateur à chaque analyse.
   # @param donnees [Hash] { "stats" => { critère => { "moyenne", "ecart_type", "centiles"? } }, "n",

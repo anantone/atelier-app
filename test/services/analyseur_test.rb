@@ -172,13 +172,26 @@ class AnalyseurTest < ActiveSupport::TestCase
     assert_equal calcule[:signature], relu[:signature]
     assert relu[:impose]
 
-    # sans « | », un seul groupe ; les mesures, elles, suivent les accents ˈ
-    # gardés (signature par mesures, d'un accent au suivant)
+    # sans « | », un seul groupe ; avec les accents de diction, l'accent de
+    # groupe suit la fin du groupe : une seule mesure
     fusionne = analyseur.analyser(requete(vers, transcriptions: { vers.first => calcule[:reading].delete("|") }))
     v = fusionne[:verses].first
     refute_includes v[:reading], "|"
     assert_equal [ 3, 2 ], calcule[:signature]
-    assert_equal calcule[:signature], v[:signature]
+    assert_equal [ 5 ], v[:signature]
+
+    # sans les accents de diction (ATELIER_DICTION=0), les mesures suivent les
+    # accents ˈ gardés (signature par mesures, d'un accent au suivant)
+    ancienne = Rails.configuration.x.accents_diction
+    begin
+      Rails.configuration.x.accents_diction = false
+      neuf = Analyseur.new # le cache ne distingue pas l'interrupteur, fixe dans un serveur
+      lue = neuf.analyser(requete(vers))[:verses].first[:reading].delete("|")
+      v = neuf.analyser(requete(vers, transcriptions: { vers.first => lue }))[:verses].first
+    ensure
+      Rails.configuration.x.accents_diction = ancienne
+    end
+    assert_equal [ 3, 2 ], v[:signature]
   end
 
   test "vers de 14 en vers contemporain : césure 7//7 quand un groupe y finit, aucune sinon" do
@@ -297,22 +310,22 @@ class AnalyseurTest < ActiveSupport::TestCase
     end
   end
 
-  # Essai des accents de diction (config.x.accents_diction, en développement
-  # seulement) : éteint, rien ne change ; allumé, avec une scansion qui les
-  # connaît, la réponse le dit et marque les accents de diction.
-  test "accents de diction : éteints par défaut, marqués quand l'essai est actif" do
+  # Accents de diction (config.x.accents_diction, allumé dans tous les
+  # environnements) : la réponse le dit et marque les accents de diction ;
+  # éteint (ATELIER_DICTION=0), rien de tout cela.
+  test "accents de diction : marqués quand ils sont actifs, absents sinon" do
     vers = [ "La même matinée dans la France entière", "Et puis tu deviens vieux sans le savoir" ]
-    sans = Analyseur.new.analyser(requete(vers, mode: "contemporain"))
+    ancienne = Rails.configuration.x.accents_diction
+    begin
+      Rails.configuration.x.accents_diction = false
+      sans = Analyseur.new.analyser(requete(vers, mode: "contemporain"))
+    ensure
+      Rails.configuration.x.accents_diction = ancienne
+    end
     assert_equal false, sans[:diction]
     assert_not sans[:verses].flat_map { |v| v[:syllables] }.any? { |s| s[:stress] == "diction" }
-    skip "scansion publiée : pas d'accents de diction" unless Scansion.respond_to?(:avec_diction)
 
-    begin
-      Rails.configuration.x.accents_diction = true
-      avec = Analyseur.new.analyser(requete(vers, mode: "contemporain"))
-    ensure
-      Rails.configuration.x.accents_diction = nil
-    end
+    avec = Analyseur.new.analyser(requete(vers, mode: "contemporain"))
     assert avec[:diction]
     assert_includes avec[:verses].first[:reading], "ˌ"
     assert avec[:verses].flat_map { |v| v[:syllables] }.any? { |s| s[:stress] == "diction" }
