@@ -297,6 +297,15 @@ class AnalyseurTest < ActiveSupport::TestCase
     assert_nil analyseur.apport(requete([ "Le ciel est bleu" ], line: 0, apport: true)) # un seul vers
   end
 
+  # Ôter le seul vers qui a des sons laisse un poème sans score : pas
+  # d'apport chiffré, et pas d'erreur (TypeError avant le 2026-12-19).
+  test "apport du seul vers sonore : nil, en tout et par critère" do
+    apport = Analyseur.new.apport(requete([ "Mon enfant, ma sœur,", "— !" ], line: 0, apport: true))
+    assert_equal 0, apport[:line]
+    assert_nil apport[:delta]
+    assert apport[:criteria].values.all?(&:nil?)
+  end
+
   test "préchauffage : chaque exemple en cache, à demeure, tel que l'éditeur le demande" do
     analyseur = Analyseur.new(cache_max: 1)
     journal = Logger.new(StringIO.new)

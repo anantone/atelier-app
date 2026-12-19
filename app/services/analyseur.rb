@@ -401,7 +401,9 @@ class Analyseur
     end
   end
 
-  # Apport d'un vers : score du poème − score du poème sans lui.
+  # Apport d'un vers : score du poème − score du poème sans lui. Un poème
+  # sans aucun son (le vers ôté était le seul à en avoir) n'a pas de score :
+  # l'apport est alors nil, en tout et par critère, et l'éditeur n'affiche rien.
   def apport_du_vers(ligne, verses, poem, config, result)
     vi = verses.index { |(li, _)| li == ligne }
     return nil if vi.nil? || poem.size < 2
@@ -409,9 +411,11 @@ class Analyseur
     without = Claudel.score(poem.reject.with_index { |_, i| i == vi }, config: config)
     with_vals = valeurs_criteres(result)
     without_vals = valeurs_criteres(without)
-    { line: ligne, delta: result.score - without.score,
-      criteria: with_vals.to_h { |k, v| [ k, v - without_vals[k] ] } }
+    { line: ligne, delta: difference(result.score, without.score),
+      criteria: with_vals.to_h { |k, v| [ k, difference(v, without_vals[k]) ] } }
   end
+
+  def difference(avec, sans) = avec && sans && avec - sans
 
   # ---- vers -------------------------------------------------------------------
 

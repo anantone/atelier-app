@@ -5,7 +5,8 @@
     "esbuild": "^0.28.2"
   },
   "scripts": {
-    "build": "esbuild app/javascript/application.js app/javascript/editeur.js --bundle --minify --sourcemap --format=esm --outdir=app/assets/builds --public-path=/assets"
+    "build": "esbuild app/javascript/application.js app/javascript/editeur.js --bundle --minify --sourcemap --format=esm --outdir=app/assets/builds --public-path=/assets",
+    "test": "node --test test/javascript/*.test.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

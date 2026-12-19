@@ -4,6 +4,7 @@ import {
 } from '@codemirror/view'
 import { history, defaultKeymap, historyKeymap } from '@codemirror/commands'
 import { exporterTravail, lireTravail, rapportTexte, ANCIENNES_CLES } from './travail.js'
+import { lireMarkdown } from './markdown.js'
 import { pont } from './pont_natif.js'
 
 // ---------------------------------------------------------------------------
@@ -2026,8 +2027,9 @@ function initControls () {
     if (f.size > 256 * 1024) { setStatus('Fichier trop gros pour un poème (256 Ko au plus).', true); return }
     await ouvrirContenu(f.name, decoder(await f.arrayBuffer()))
   })
-  // Un poème (.txt, titre : le nom du fichier) ou un travail exporté (.json),
-  // par « Ouvrir… ». Faux si rien n'a été ouvert.
+  // Un poème (.txt, titre : le nom du fichier ; .md, sans ses marques, titre :
+  // le sien s'il en a un) ou un travail exporté (.json), par « Ouvrir… ».
+  // Faux si rien n'a été ouvert.
   async function ouvrirContenu (nom, contenu) {
     if (/\.json$/i.test(nom) || contenu.trimStart().startsWith('{')) {
       let travail
@@ -2040,8 +2042,9 @@ function initControls () {
     }
     if (!await avantDeQuitter('remplacer')) return false
     oublierMisDeCote()
-    const texte = contenu.replace(/\r\n?/g, '\n').normalize('NFC')
-    chargerTexte(texte, {}, { titre: nom.replace(/\.[^.]*$/, '') })
+    const md = /\.(md|markdown)$/i.test(nom) ? lireMarkdown(contenu) : null
+    const texte = md ? md.texte : contenu.replace(/\r\n?/g, '\n').normalize('NFC')
+    chargerTexte(texte, {}, { titre: (md && md.titre) || nom.replace(/\.[^.]*$/, '') })
     definirEtat({ exemple: null, modifie: false })
     return true
   }

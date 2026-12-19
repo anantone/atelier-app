@@ -48,6 +48,7 @@ app/services/exemples.rb           poèmes du menu Exemples (config/exemples.yml
 app/controllers/api/               POST /api/analyse, /api/apport, /api/variantes,
                                    /api/calibrations/verifier ; GET /api/calibrations, /api/exemples
 app/javascript/editeur.js          éditeur CodeMirror 6, marques, panneau latéral, réglages
+app/javascript/markdown.js         ouverture d'un poème en Markdown (.md), sans ses marques
 app/javascript/travail.js          export et reprise du travail (.json), rapport d'analyse (.txt)
 app/views/pages/                   À propos, Confidentialité (mentions : config/atelier.yml)
 config/initializers/content_security_policy.rb  CSP stricte (aucun script en ligne)
