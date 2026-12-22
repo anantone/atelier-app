@@ -13,6 +13,7 @@ class CalibrationImportee
   MOYENNE_MAX = 10.0
   ECART_TYPE_MIN = 1e-6
   ECART_TYPE_MAX = 10.0
+  LOG_LONGUEUR_MAX = Math.log(1000) # longueur médiane des vers, en syllabes
   CRITERES = Analyseur::ETIQUETTES_CRITERES.keys.freeze
 
   Invalide = RequeteAnalyse::Invalide
@@ -98,11 +99,24 @@ class CalibrationImportee
       stat = valeur[critere.to_s] || valeur[critere]
       raise Invalide, "calibration : critère « #{critere} » manquant" unless stat.is_a?(Hash)
 
-      cents = lire_centiles(stat["centiles"] || stat[:centiles], critere, 0.0, MOYENNE_MAX)
+      ajustement = lire_ajustement(stat["ajustement_longueur"] || stat[:ajustement_longueur], critere)
+      # densité ajustée à la longueur des vers : elle peut passer sous 0
+      cents = lire_centiles(stat["centiles"] || stat[:centiles], critere, ajustement ? -MOYENNE_MAX : 0.0, MOYENNE_MAX)
       [ critere, { moyenne: nombre(stat, "moyenne", critere, 0.0, MOYENNE_MAX),
                    ecart_type: nombre(stat, "ecart_type", critere, ECART_TYPE_MIN, ECART_TYPE_MAX),
-                   centiles: cents }.compact ]
+                   centiles: cents, ajustement_longueur: ajustement }.compact ]
     end
+  end
+
+  # Ajustement du rythme à la longueur des vers (claudel 0.11, facultatif) :
+  # { pente, log_moyen }, log_moyen étant le logarithme d'une longueur de
+  # vers en syllabes.
+  def lire_ajustement(valeur, critere)
+    return nil if valeur.nil?
+    raise Invalide, "calibration : ajustement_longueur de « #{critere} » invalide" unless valeur.is_a?(Hash)
+
+    { pente: nombre(valeur, "pente", "#{critere}.ajustement_longueur", -MOYENNE_MAX, MOYENNE_MAX),
+      log_moyen: nombre(valeur, "log_moyen", "#{critere}.ajustement_longueur", 0.0, LOG_LONGUEUR_MAX) }
   end
 
   # Centiles : facultatifs (calibrations d'avant claudel 0.6) ; sinon 101

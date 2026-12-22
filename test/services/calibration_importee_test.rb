@@ -44,6 +44,19 @@ class CalibrationImporteeTest < ActiveSupport::TestCase
     assert res[:percentile].between?(0, 100)
   end
 
+  test "l'ajustement du rythme à la longueur des vers (claudel 0.11) passe dans la forme compacte" do
+    contenu = modifier do |d|
+      st = d["stats"]["motifs_rythmiques"]
+      st["ajustement_longueur"] = { "pente" => 0.04, "log_moyen" => 2.2 }
+      st["centiles"] = (0..100).map { (_1 - 10) / 1000.0 } # densités ajustées sous 0 permises
+    end
+    compacte = CalibrationImportee.depuis_fichier(contenu).compacte
+    assert_equal({ pente: 0.04, log_moyen: 2.2 }, compacte[:stats][:motifs_rythmiques][:ajustement_longueur])
+    assert_nil compacte[:stats][:rimes][:ajustement_longueur]
+    retour = CalibrationImportee.depuis_compacte(JSON.parse(JSON.generate(compacte)))
+    assert_equal compacte, retour.compacte
+  end
+
   test "fichiers refusés, avec un message clair" do
     {
       "pas du JSON" => /mal formé/,
@@ -61,7 +74,10 @@ class CalibrationImporteeTest < ActiveSupport::TestCase
       modifier { _1["stats"]["rimes"]["moyenne"] = "0.1" } => /moyenne de « rimes »/,
       modifier { _1["stats"]["rimes"]["moyenne"] = 1e300 } => /moyenne de « rimes »/,
       modifier { _1["n"] = 0 } => /nombre de poèmes/,
-      modifier { _1["n"] = 1.5 } => /nombre de poèmes/
+      modifier { _1["n"] = 1.5 } => /nombre de poèmes/,
+      modifier { _1["stats"]["motifs_rythmiques"]["ajustement_longueur"] = [ 1 ] } => /ajustement_longueur/,
+      modifier { _1["stats"]["motifs_rythmiques"]["ajustement_longueur"] = { "pente" => 0.05, "log_moyen" => -1 } } =>
+        /log_moyen/
     }.each do |contenu, message|
       erreur = assert_raises(RequeteAnalyse::Invalide) { CalibrationImportee.depuis_fichier(contenu) }
       assert_match message, erreur.message

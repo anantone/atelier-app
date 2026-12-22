@@ -1,0 +1,85 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# bin/gems-publies — met l'atelier de production aux dernières versions
+# publiées de scansion et de claudel.
+#
+# La production (image Docker) lit Gemfile et Gemfile.lock ; le développement
+# lit les copies de travail (Gemfile.local, ../gems) et n'a besoin de rien.
+# Ce script :
+#   1. demande à rubygems.org la dernière version publiée de chaque gem ;
+#   2. écrit dans Gemfile la contrainte « ~> majeure.mineure » correspondante ;
+#   3. lance `bundle update scansion claudel` sur Gemfile ;
+#   4. lance les tests contre ces versions (BUNDLE_GEMFILE=Gemfile).
+# Il ne valide et ne déploie rien : restent à faire, à la main, le commit de
+# Gemfile et de Gemfile.lock, puis `bin/kamal deploy`.
+#
+#   bin/gems-publies              fait les quatre étapes
+#   bin/gems-publies --a-blanc    dit ce qui changerait, sans rien écrire
+#   bin/gems-publies --sans-tests s'arrête après la mise à jour du lock
+
+require "optparse"
+require "rubygems/spec_fetcher"
+
+RACINE = File.expand_path("..", __dir__)
+GEMFILE = File.join(RACINE, "Gemfile")
+GEMS = %w[scansion claudel].freeze
+
+options = { a_blanc: false, tests: true }
+OptionParser.new do |o|
+  o.banner = "Usage : bin/gems-publies [--a-blanc] [--sans-tests]"
+  o.on("--a-blanc", "dit ce qui changerait, sans rien écrire") { options[:a_blanc] = true }
+  o.on("--sans-tests", "ne lance pas les tests") { options[:tests] = false }
+end.parse!
+
+# Dernière version publiée (hors préversions) du gem sur rubygems.org.
+def derniere_version(nom)
+  trouves, erreurs = Gem::SpecFetcher.fetcher.search_for_dependency(Gem::Dependency.new(nom))
+  abort "#{nom} : rubygems.org ne répond pas (#{erreurs.first})" if trouves.empty? && erreurs.any?
+  abort "#{nom} : aucune version publiée" if trouves.empty?
+
+  trouves.map { |tuple, _| tuple.version }.max
+end
+
+# Version que retient Gemfile.lock pour le gem, ou nil.
+def version_du_lock(nom)
+  lock = "#{GEMFILE}.lock"
+  File.exist?(lock) && File.read(lock)[/^    #{Regexp.escape(nom)} \(([^)]+)\)$/, 1]
+end
+
+# Commande lancée hors de tout lot Bundler en cours, sur le Gemfile de production.
+def lancer(*commande)
+  env = { "BUNDLE_GEMFILE" => GEMFILE }
+  reussi = if defined?(Bundler)
+             Bundler.with_unbundled_env { system(env, *commande, chdir: RACINE) }
+           else
+             system(env, *commande, chdir: RACINE)
+           end
+  abort "Échec : #{commande.join(' ')}" unless reussi
+end
+
+texte = File.read(GEMFILE)
+changements = GEMS.filter_map do |nom|
+  ligne = texte[/^\s*gem "#{nom}", "([^"]*)"/, 1] or abort "Gemfile : pas de ligne « gem \"#{nom}\", \"…\" »"
+  publiee = derniere_version(nom)
+  contrainte = "~> #{publiee.segments.first(2).join('.')}"
+  puts format("%-9s publiée %-8s lock %-8s Gemfile « %s »%s", nom, publiee, version_du_lock(nom) || "—", ligne,
+              ligne == contrainte ? "" : " -> « #{contrainte} »")
+  texte = texte.sub(/^(\s*gem "#{nom}", )"[^"]*"/, "\\1\"#{contrainte}\"")
+  [nom, publiee] unless ligne == contrainte && version_du_lock(nom) == publiee.to_s
+end
+
+if changements.empty?
+  puts "Gemfile et Gemfile.lock sont déjà aux dernières versions publiées."
+  exit
+end
+if options[:a_blanc]
+  puts "(à blanc : rien écrit)"
+  exit
+end
+
+File.write(GEMFILE, texte)
+lancer("bundle", "update", *GEMS)
+GEMS.each { |nom| puts format("%-9s Gemfile.lock : %s", nom, version_du_lock(nom)) }
+lancer("bin/rails", "test") if options[:tests]
+puts "", "Reste à faire : valider Gemfile et Gemfile.lock, puis bin/kamal deploy."
