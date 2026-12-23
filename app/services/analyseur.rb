@@ -48,7 +48,7 @@ class Analyseur
   INFOS_CALIBRATION = {
     "reference" => { label: "Contemporain (nés depuis 1920)",
                      corpus: "vers libre de poètes nés depuis 1920 ou d'âge inconnu : diverses revues en ligne " \
-                             "(2012–2026) et recueils, 2 714 auteurs",
+                             "(2012–2026) et recueils, 2 712 auteurs",
                      unit: "poèmes ou morceaux" },
     "moderne" => { label: "Moderne, vers libre (nés 1840–1919)",
                    corpus: "vers libre de poètes nés de 1840 à 1919, du symbolisme (Krysinska, Kahn, Laforgue, " \
@@ -255,10 +255,9 @@ class Analyseur
     self.class.diction? ? Scansion.avec_diction(&bloc) : bloc.call
   end
 
-  # Vrai si l'essai des accents de diction est actif (et que la scansion
-  # chargée les connaît).
+  # Vrai si les accents de diction sont actifs (config.x.accents_diction).
   def self.diction?
-    Rails.configuration.x.accents_diction == true && Scansion.respond_to?(:avec_diction)
+    Rails.configuration.x.accents_diction == true
   end
 
   # L'entrée du cache pour req, calculée et gardée si elle n'y est pas. Deux
@@ -331,10 +330,10 @@ class Analyseur
   end
 
   # [[indice_de_ligne_dans_l_editeur, texte_sans_espaces_autour], ...] pour
-  # les lignes non vides
+  # les lignes non vides (espaces insécables comprises, comme dans l'éditeur)
   def vers_de(lines)
     lines.each_with_index.filter_map do |text, i|
-      stripped = text.strip
+      stripped = RequeteAnalyse.sans_marges(text)
       [ i, stripped ] unless stripped.empty?
     end
   end
@@ -437,7 +436,7 @@ class Analyseur
     data = poem.each_with_index.map do |analysis, vi|
       line_idx = verses[vi].first
       raw = lines[line_idx]
-      lead = raw.length - raw.lstrip.length
+      lead = raw[RequeteAnalyse::RETRAIT].to_s.length
       words = plages_mots(analysis, lead)
       word_of_syl = {}
       words.each_with_index do |w, wi|
@@ -447,7 +446,7 @@ class Analyseur
       end
       phrase = analysis.accents
       beats = analysis.temps.to_a
-      diction = analysis.respond_to?(:diction) ? analysis.diction.to_a : []
+      diction = analysis.diction.to_a
       group_ends = analysis.groupes.filter_map(&:fin) # Groupe#fin : coupe dans un mot avant son e final comprise
       graphies = analysis.graphies
       sons = analysis.sons
@@ -503,7 +502,7 @@ class Analyseur
     poids = Claudel::Criteres::MotifsRythmiques::DEFAUTS.fetch(:poids_diction, 0.0)
     gain = poids * (Scansion::Rythme.score(fine) - Scansion::Rythme.score(sig))
     # écho d'un ˌ avec la mesure d'un autre groupe : compté en entier, comme claudel
-    gain += (1 - poids) * Scansion::Rythme.echos_diction(analysis) if Scansion::Rythme.respond_to?(:echos_diction)
+    gain += (1 - poids) * Scansion::Rythme.echos_diction(analysis)
     [ decoupe, gain.round(1) ]
   end
 
@@ -511,11 +510,8 @@ class Analyseur
   # Accents::CESURES), traversée ou non par un groupe ; en vers contemporain,
   # seulement celles que scansion reconnaît dans les deux régimes (7//7 du
   # vers de 14, Accents::CESURES_TOUS_REGIMES) et quand un groupe y finit.
-  # Les scansion publiées jusqu'à 4.10.0 n'ont pas CESURES_TOUS_REGIMES :
-  # aucune césure en vers contemporain.
   def cesure_de(analysis, n, group_ends)
     return Scansion::Accents::CESURES[n] if analysis.regime == :classique
-    return unless Scansion::Accents.const_defined?(:CESURES_TOUS_REGIMES)
 
     i = Scansion::Accents::CESURES_TOUS_REGIMES[n]
     i if i && group_ends.include?(i)
@@ -541,9 +537,16 @@ class Analyseur
 
     letters = pieces.flat_map do |g|
       range = g.char_debut && [ lead + g.char_debut, lead + g.char_fin + 1 ]
-      Claudel::Phonemes.de_syllabe(g.phones).map { range }
+      Array.new(nombre_de_phones(g.phones), range)
     end
     letters.size == phones.size ? letters : nil
+  end
+
+  # Nombre de phones d'un morceau de syllabe (Scansion::Graphie#phones). Un
+  # morceau d'un caractère est un phone : le cas de presque tous, qu'on ne
+  # découpe pas (un morceau par phone, des milliers par analyse).
+  def nombre_de_phones(morceau)
+    morceau&.length == 1 ? 1 : Claudel::Phonemes.de_syllabe(morceau).size
   end
 
   # ---- répétitions ------------------------------------------------------------
@@ -571,7 +574,7 @@ class Analyseur
     motifs = result.criteres.dig(:motifs_rythmiques, :repetitions) || []
     motifs.select { |m| m.total.positive? }.each_with_index.map do |m, i|
       { id: "m#{i}", type: m.type, signature: m.signature, verses: m.vers, value: m.valeur, total: m.total,
-        diction: m.respond_to?(:diction) && m.diction ? true : false }
+        diction: m.diction ? true : false }
     end
   end
 

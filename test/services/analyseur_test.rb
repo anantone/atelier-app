@@ -209,6 +209,21 @@ class AnalyseurTest < ActiveSupport::TestCase
     assert_nil alexandrin[:cesure] # 6//6 et 4//4 restent au vers classique
   end
 
+  # L'éditeur nomme le vers d'une lecture corrigée par son texte sans
+  # espaces autour, insécables comprises (trim de JavaScript).
+  test "espaces insécables autour d'un vers : ôtées comme dans l'éditeur" do
+    lecture = "la-ˈmɛʁ |-ɛ-ˈbɛl"
+    lignes = [ "\u00A0\u00A0la mer est belle\u202F", "\u00A0", "  la mer est belle" ]
+    res = Analyseur.instance.analyser(requete(lignes, mode: "contemporain", transcriptions: { "la mer est belle" => lecture }))
+    assert_equal [ 0, 2 ], res[:verses].map { _1[:line] } # la ligne d'insécables est une ligne vide
+    assert res[:verses].all? { _1[:impose] && _1[:reading] == lecture }
+    res[:verses].each do |v| # les mots restent à leur place dans la ligne de l'éditeur
+      assert_equal %w[la mer est belle], v[:words].map { |w| lignes[v[:line]][w[:from]...w[:to]] }
+    end
+    assert_equal({ "la mer est belle" => lecture },
+                 requete([ "x" ], transcriptions: { "\u00A0la mer est belle\u2009 " => lecture }).transcriptions)
+  end
+
   test "apport de chaque vers et motifs rythmiques" do
     res = Analyseur.instance.analyser(requete([ "la belle rose", "la rose est belle", "la rose belle" ],
                                               calibration: "none"))

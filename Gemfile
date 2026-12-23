@@ -54,6 +54,6 @@ end
 # Versions publiées : celles de l'image Docker. En développement,
 # Gemfile.local les remplace par les copies de travail (../gems).
 unless @gems_locaux
-  gem "scansion", "~> 5.1.0"
-  gem "claudel", "~> 1.1" # Claudel::HorsDePortee (poèmes refusés) date de 0.8
+  gem "scansion", "~> 5.2.0"
+  gem "claudel", "~> 1.1.1" # Claudel::HorsDePortee (poèmes refusés) date de 0.8
 end

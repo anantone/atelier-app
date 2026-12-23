@@ -1,13 +1,18 @@
 # Atelier en ligne — plan
 
+> Plan et décisions du 2026-11-30, gardés comme trace ; l'atelier est en ligne
+> depuis. Relu le 2026-12-23 : ce qui a changé est signalé sur place. L'état
+> actuel est dans le [README](../README.md) et dans le code.
+
 Faire du prototype `poems/ruby/atelier` (WEBrick local) une application web
 publique, sûre et conforme au RGPD. Le prototype reste intact : c'est la
 référence des fonctions.
 
 **Décision du 2026-11-30 : pas de comptes.** L'atelier reste un outil qu'on
 utilise le temps d'une session de travail, dont on exporte ses résultats. Le
-serveur analyse et oublie : il ne garde ni poème, ni calibration, ni
-identité. Le RGPD s'en trouve réduit à l'essentiel (journaux, compteurs de
+serveur analyse sans rien enregistrer (depuis, un cache en mémoire vive
+garde un temps les dernières analyses) : il ne garde ni poème, ni
+calibration, ni identité. Le RGPD s'en trouve réduit à l'essentiel (journaux, compteurs de
 débit, page de confidentialité).
 
 ## Cadre décidé
@@ -15,14 +20,15 @@ débit, page de confidentialité).
 - **Hébergement** : VPS personnel dans l'UE. Usage non commercial (condition
   de la licence CC BY-NC-SA du corpus Malherbə, crédité sur une page
   « À propos »).
-- **Pile** : Rails 8 (Puma, SQLite, Solid Queue / Cache / Cable, Propshaft),
+- **Pile** : Rails 8 (Puma, SQLite, Solid Cache, Propshaft ; Solid Queue et
+  Cable retirés à l'étape 6),
   JavaScript construit par esbuild (`jsbundling-rails`) : l'éditeur
   CodeMirror 6 du prototype est repris presque tel quel. Pas de Turbo ni de
   Stimulus : l'éditeur est une seule page JavaScript. Depuis le 2026-12-05,
   Turbo est chargé sur toutes les pages pour une application Android
   (Hotwire Native), qui en a besoin, mais coupé dans l'éditeur ; pas de
   Stimulus.
-- **Gems** : `scansion` (~> 4.0) et `claudel` (~> 0.2), publiées sur
+- **Gems** : `scansion` et `claudel` (versions : `Gemfile`), publiées sur
   rubygems.org (depuis le 2026-11-30 ; auparavant par chemin vers
   `../poems/ruby/gems/…`).
 - **Tout dans le navigateur** : le poème, ses versions, ses lectures
@@ -95,13 +101,13 @@ et bloque son worker pendant ce temps.
   aux trois de référence, dans ce navigateur seulement ; on peut la
   supprimer.
 - `POST /api/calibrations/verifier` lit le fichier et répond par une forme
-  compacte (`stats`, `n`) ou par une erreur claire : fichier trop gros
-  (16 Ko au plus), JSON mal formé, critère manquant ou inconnu, nombre non
+  compacte (`stats`, `n`, `centiles_score`, `classes`) ou par une erreur
+  claire : fichier trop gros (64 Ko au plus, centiles compris), JSON mal formé, critère manquant ou inconnu, nombre non
   fini, écart-type nul ou négatif, `n` hors bornes, et **réglages de
   calibration différents de ceux de l'atelier** (`Calibration#correspond?`) :
   les scores ne seraient pas comparables.
 - Chaque analyse avec une calibration importée envoie cette forme compacte
-  (quelques centaines d'octets) ; le serveur la revérifie à chaque fois
+  (5 à 15 Ko avec les centiles) ; le serveur la revérifie à chaque fois
   (bornes, nombres finis, écart-type > 0) et ne la garde pas. Le nom donné
   par l'utilisateur ne quitte pas le navigateur.
 - Limite connue : `claudel --calibrer` lit des fichiers texte, sans les
@@ -122,7 +128,7 @@ et bloque son worker pendant ce temps.
 - Menu **Exemples** : poèmes de `config/exemples.yml` (titre, auteur,
   source, texte, régime facultatif), servis par `GET /api/exemples` ; un
   test vérifie que chacun passe les contrôles d'une analyse. Deux poèmes du
-  domaine public pour commencer (Baudelaire, Verlaine) : **liste à fournir**.
+  domaine public pour commencer (Baudelaire, Verlaine) ; d'autres ajoutés depuis.
 
 ### 5. Confidentialité (RGPD) — fait (2026-11-30)
 
@@ -142,7 +148,7 @@ et bloque son worker pendant ce temps.
   reçoit le serveur, ce qui reste dans le navigateur, IP, aucun cookie ni
   tiers, hébergement, responsable, droits, CNIL). Les mentions propres à
   l'exploitant viennent de `config/atelier.yml` (responsable, contact,
-  hébergeur, durée des journaux) : **à remplir avant la mise en ligne**,
+  hébergeur, durée des journaux), remplies depuis ;
   la page affiche « à compléter » tant qu'elles manquent.
 
 ### 6. Mise en ligne
@@ -167,7 +173,8 @@ Fait (2026-11-30) :
   (`logging.driver`, `proxy.run.options`, `proxy.run.log_max_size: ""`) ;
   `bin/kamal config` valide le fichier.
 
-Reste :
+Restait à faire avant la mise en ligne (liste du 2026-11-30, gardée telle
+quelle) :
 
 - **DNS** : le domaine est chez Cloudflare, en mode proxy (nuage orange :
   les enregistrements A/AAAA pointent vers Cloudflare). À passer en
@@ -197,10 +204,11 @@ Reste :
   JSON de 256 Ko au plus ; `413` au-delà, `422` pour une demande mal formée.
 - **Entrées** : liste blanche de caractères. Un vers ne contient que les
   lettres du français (accents compris, forme composée NFC : l'éditeur
-  normalise ce qu'on colle), des espaces (insécables comprises) et la
+  normalise ce qu'on colle), des chiffres (depuis le 2026-12-03 : scansion
+  les lit en lettres), des espaces (insécables comprises) et la
   ponctuation courante ; une lecture corrigée, que l'API du français et ses
-  séparateurs. Tout autre caractère (chiffre — que la phonétisation tait —,
-  emoji, autre alphabet, caractère de contrôle ou invisible) est refusé
+  séparateurs. Tout autre caractère (emoji, autre alphabet, caractère de
+  contrôle ou invisible) est refusé
   (`422`) avec un message qui nomme la ligne et le caractère. Paramètres sur
   liste blanche (`mode`, `registre`, `calibration`, poids bornés à 0–3).
 - **Débit** : `rate_limit` et budget de temps par IP sur les endpoints

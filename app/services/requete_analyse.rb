@@ -5,8 +5,8 @@
 # caractères sur liste blanche.
 #
 # L'atelier ne lit que le français : un vers ne contient que les lettres du
-# français, des espaces et la ponctuation courante ; tout autre caractère
-# (chiffre, emoji, autre alphabet, caractère de contrôle ou invisible) est
+# français, des chiffres, des espaces et la ponctuation courante ; tout autre
+# caractère (emoji, autre alphabet, caractère de contrôle ou invisible) est
 # refusé avec un message qui dit lequel et où, plutôt que nettoyé en silence.
 # Tous les caractères permis tiennent dans une unité UTF-16 : les positions
 # renvoyées par l'analyse sont aussi celles de l'éditeur (JavaScript).
@@ -40,6 +40,12 @@ class RequeteAnalyse
   ESPACES = " \t\u00A0\u202F\u2009"
   PONCTUATION = ".,;:!?…'’‘\"«»“”()\\[\\]/*\\-‐‑–—"
   HORS_VERS = /[^#{LETTRES}#{CHIFFRES}#{ESPACES}#{PONCTUATION}]/o
+  # Espaces en tête et en fin de vers, insécables comprises : l'éditeur les
+  # ôte de même (trim de JavaScript) pour nommer le vers d'une lecture
+  # corrigée. String#strip laisserait les insécables : la lecture corrigée
+  # d'un vers collé avec son retrait ne le retrouverait pas.
+  RETRAIT = /\A[#{ESPACES}]+/o
+  MARGES = /#{RETRAIT}|[#{ESPACES}]+\z/o
   # Un mot (lettres liées par apostrophes et traits d'union) de plus de
   # MOT_MAX caractères n'existe pas en français et coûte cher à phonétiser
   # (mesuré : 300 voyelles d'affilée ≈ 1,8 s pour un seul vers).
@@ -54,6 +60,10 @@ class RequeteAnalyse
 
   attr_reader :lignes, :mode, :registre, :calibration, :calibration_importee, :poids,
               :transcriptions, :ligne, :candidats
+
+  # Le vers sans les espaces qui l'entourent (MARGES).
+  # @return [String]
+  def self.sans_marges(vers) = vers.gsub(MARGES, "")
 
   # @param params [ActionController::Parameters, Hash] corps JSON de la demande
   # @param variantes [Boolean] vrai pour /api/variantes (ligne + candidats exigés)
@@ -129,7 +139,7 @@ class RequeteAnalyse
 
       lue = texte(lue, LECTURE_MAX, "lecture de « #{vers.strip.truncate(40)} »", hors: HORS_LECTURE,
                   explication: "une lecture s'écrit en alphabet phonétique (API), syllabes séparées par « - »").strip
-      h[vers.tr("\t", " ").strip] = lue unless lue.empty?
+      h[self.class.sans_marges(vers.tr("\t", " "))] = lue unless lue.empty?
     end
   end
 

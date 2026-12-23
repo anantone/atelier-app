@@ -44,7 +44,7 @@ class CalibrationImporteeTest < ActiveSupport::TestCase
     assert res[:percentile].between?(0, 100)
   end
 
-  test "l'ajustement du rythme à la longueur des vers (claudel 0.11) passe dans la forme compacte" do
+  test "l'ajustement du rythme à la longueur des vers (claudel 1.0) passe dans la forme compacte" do
     contenu = modifier do |d|
       st = d["stats"]["motifs_rythmiques"]
       st["ajustement_longueur"] = { "pente" => 0.04, "log_moyen" => 2.2 }
@@ -55,6 +55,20 @@ class CalibrationImporteeTest < ActiveSupport::TestCase
     assert_nil compacte[:stats][:rimes][:ajustement_longueur]
     retour = CalibrationImportee.depuis_compacte(JSON.parse(JSON.generate(compacte)))
     assert_equal compacte, retour.compacte
+  end
+
+  test "les classes de mètre d'une calibration classique passent, et donnent les scores de la calibration livrée" do
+    classique = File.read(File.join(Gem.loaded_specs.fetch("claudel").full_gem_path, "data", "calibration_classique.json"))
+    compacte = JSON.parse(JSON.generate(CalibrationImportee.depuis_fichier(classique).compacte))
+    assert_equal JSON.parse(classique)["classes"].transform_values { _1["n"] }, compacte["classes"].transform_values { _1["n"] }
+    courts = [ "Les sanglots longs", "Des violons", "De l'automne" ]
+    longs = [ "Il neigeait. On était vaincu par sa conquête.", "Pour la première fois l'aigle baissait la tête." ]
+    [ courts, longs ].each do |lignes|
+      params = { "lines" => lignes, "mode" => "classique" }
+      livree = Analyseur.instance.analyser(RequeteAnalyse.new(params.merge("calibration" => "classique")))
+      importee = Analyseur.instance.analyser(RequeteAnalyse.new(params.merge("calibration" => "importee", "calibration_importee" => compacte)))
+      assert_in_delta livree[:score], importee[:score], 1e-12
+    end
   end
 
   test "fichiers refusés, avec un message clair" do
@@ -74,6 +88,8 @@ class CalibrationImporteeTest < ActiveSupport::TestCase
       modifier { _1["stats"]["rimes"]["moyenne"] = "0.1" } => /moyenne de « rimes »/,
       modifier { _1["stats"]["rimes"]["moyenne"] = 1e300 } => /moyenne de « rimes »/,
       modifier { _1["n"] = 0 } => /nombre de poèmes/,
+      modifier { _1["classes"] = { "courts" => {} } } => /classes de mètre/,
+      modifier { _1["classes"] = { "courts" => { "n" => 3 }, "longs" => {} } } => /stats/,
       modifier { _1["n"] = 1.5 } => /nombre de poèmes/,
       modifier { _1["stats"]["motifs_rythmiques"]["ajustement_longueur"] = [ 1 ] } => /ajustement_longueur/,
       modifier { _1["stats"]["motifs_rythmiques"]["ajustement_longueur"] = { "pente" => 0.05, "log_moyen" => -1 } } =>
@@ -90,7 +106,9 @@ class CalibrationImporteeTest < ActiveSupport::TestCase
     ancienne = Rails.configuration.x.accents_diction
     sans = modifier { _1["reglages"].except!("diction", "poids_diction") }
     assert CalibrationImportee.depuis_fichier(REFERENCE)
-    assert_match(/autres réglages/, assert_raises(RequeteAnalyse::Invalide) { CalibrationImportee.depuis_fichier(sans) }.message)
+    message = assert_raises(RequeteAnalyse::Invalide) { CalibrationImportee.depuis_fichier(sans) }.message
+    assert_match(/autres réglages/, message)
+    assert_match(/claudel --diction --nombres tous --calibrer/, message)
     Rails.configuration.x.accents_diction = false
     assert CalibrationImportee.depuis_fichier(sans)
     assert_raises(RequeteAnalyse::Invalide) { CalibrationImportee.depuis_fichier(REFERENCE) }

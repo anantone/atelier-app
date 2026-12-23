@@ -3,7 +3,7 @@ import {
   EditorView, Decoration, keymap, layer, drawSelection, highlightActiveLine, placeholder, gutter, GutterMarker
 } from '@codemirror/view'
 import { history, defaultKeymap, historyKeymap } from '@codemirror/commands'
-import { exporterTravail, lireTravail, rapportTexte, ANCIENNES_CLES } from './travail.js'
+import { exporterTravail, lireTravail, rapportTexte, chiffresCalibration, ANCIENNES_CLES } from './travail.js'
 import { lireMarkdown } from './markdown.js'
 import { pont } from './pont_natif.js'
 
@@ -132,8 +132,9 @@ function poidsEffectifs () {
 }
 // Calibrations importées (claudel --calibrer), gardées dans ce navigateur
 // seulement : { key: 'importee:…', label, n, stats: { critère: { moyenne,
-// ecart_type } } }. La forme compacte (stats, n) part avec chaque analyse ;
-// le nom donné ne quitte pas le navigateur.
+// ecart_type, centiles, ajustement_longueur } }, centiles_score, classes }.
+// Ses chiffres (chiffresCalibration) partent avec chaque analyse ; le nom
+// donné ne quitte pas le navigateur.
 let importees = store.get('calibrations-importees', []).filter(c => c && typeof c.key === 'string' && c.stats)
 importees.forEach(c => renommerCles(c.stats))
 const saveImportees = () => store.set('calibrations-importees', importees)
@@ -703,7 +704,7 @@ function scheduleAnalysis (delay = 280) {
 function corpsCalibration () {
   const imp = importeeChoisie()
   return imp
-    ? { calibration: 'importee', calibration_importee: { stats: imp.stats, n: imp.n, centiles_score: imp.centiles_score } }
+    ? { calibration: 'importee', calibration_importee: chiffresCalibration(imp) }
     : { calibration: settings.calibration.startsWith('importee:') ? 'auto' : settings.calibration }
 }
 
@@ -1670,14 +1671,14 @@ function initImportCalibration () {
     if (f.size > 64 * 1024) { dire('Fichier trop gros pour une calibration (64 Ko au plus).', true); return }
     dire('Vérification…')
     try {
-      const { stats, n, centiles_score: centilesScore } = await post('/api/calibrations/verifier', { contenu: await f.text() })
+      const chiffres = await post('/api/calibrations/verifier', { contenu: await f.text() })
       const label = (prompt('Nom de cette calibration :', f.name.replace(/\.json$/i, '')) || '').trim().slice(0, 80)
       if (!label) { dire(''); return }
       const key = 'importee:' + Date.now().toString(36)
-      importees.push({ key, label, n, stats, centiles_score: centilesScore }); saveImportees()
+      importees.push({ key, label, ...chiffresCalibration(chiffres) }); saveImportees()
       settings.calibration = key
       renderCalibrationChoices(); frameChanged()
-      dire(`« ${label} » importée (${n} poèmes) et choisie.`)
+      dire(`« ${label} » importée (${chiffres.n} poèmes) et choisie.`)
     } catch (err) {
       dire('Calibration refusée : ' + err.message, true)
     }
@@ -2275,7 +2276,8 @@ function chargerTravail (t) {
   if (r.registre) settings.registre = r.registre
   settings.weights = r.poids && Object.keys(r.poids).length ? { ...poidsEffectifs(), ...r.poids } : null
   if (t.calibrationImportee) {
-    const meme = importees.find(c => JSON.stringify(c.stats) === JSON.stringify(t.calibrationImportee.stats) && c.n === t.calibrationImportee.n)
+    const normes = c => JSON.stringify([c.n, c.stats, c.classes])
+    const meme = importees.find(c => normes(c) === normes(t.calibrationImportee))
     if (meme) settings.calibration = meme.key
     else {
       const key = 'importee:' + Date.now().toString(36)

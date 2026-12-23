@@ -2,10 +2,12 @@
 #
 # Un exemple : titre, auteur, texte (un vers par ligne, une ligne vide entre
 # les strophes), calibration (le corpus auquel le comparer : classique pour le
-# vers mesuré du domaine public ; moderne pour le vers libre de poètes nés de 1840 à 1919 ;
+# vers mesuré du domaine public ; moderne pour le vers libre de poètes nés de
+# 1840 à 1919 ;
 # reference pour la poésie contemporaine) ; facultatifs : mode (auto,
-# classique, contemporain ; auto par défaut, comme les calibrations), source. Choisir un exemple règle le régime et la
-# calibration de l'éditeur sur les siens.
+# classique, contemporain ; auto par défaut), source. Choisir un exemple règle
+# le régime et la calibration de l'éditeur sur les siens ; sans calibration,
+# l'éditeur garde la sienne.
 # Relu à chaque modification, sans redémarrer le serveur. Le texte doit
 # passer les mêmes vérifications qu'une analyse (lettres du français,
 # chiffres et ponctuation courante, 200 vers au plus) :
@@ -121,7 +123,7 @@
 - titre: L'expiation (I)
   auteur: Victor Hugo
   calibration: classique
-  source: Les Châtiments, 1882
+  source: Les Châtiments, 1853
   mode: classique
   texte: |
     Il neigeait. On était vaincu par sa conquête.

@@ -2,7 +2,7 @@
 
 # Calibration personnelle faite hors de l'atelier (`claudel --calibrer`) et
 # importée par l'utilisateur. Rien n'est écrit sur le serveur : le navigateur
-# garde la forme compacte (stats et n) et la renvoie avec chaque analyse, qui
+# garde la forme compacte (stats, n, centiles_score, classes) et la renvoie avec chaque analyse, qui
 # la revérifie.
 #
 # Les nombres sont bornés : un écart-type minuscule donnerait des z
@@ -20,7 +20,10 @@ class CalibrationImportee
 
   SCORE_MAX = 1000.0 # bornes des centiles du score (en écarts-types)
 
-  attr_reader :stats, :n, :centiles_score
+  # Classes de mètre d'une calibration de vers classique (claudel 1.1).
+  CLASSES = %w[courts longs].freeze
+
+  attr_reader :stats, :n, :centiles_score, :classes
 
   # Fichier entier, tel qu'écrit par `claudel --calibrer` : vérifie aussi que
   # ses réglages de critères sont ceux de l'atelier (sinon les z ne se
@@ -37,13 +40,18 @@ class CalibrationImportee
     reglages = donnees["reglages"]
     unless reglages.is_a?(Hash) && reglages_de_l_atelier?(reglages)
       raise Invalide, "cette calibration a été faite avec d'autres réglages de claudel que ceux de l'atelier : " \
-                      "ses scores ne seraient pas comparables (refaites-la avec les réglages par défaut)"
+                      "ses scores ne seraient pas comparables (refaites-la avec « #{commande} », sans autre réglage)"
     end
 
     calibration
   rescue JSON::ParserError, JSON::NestingError
     raise Invalide, "fichier JSON mal formé"
   end
+
+  # Commande qui fait une calibration que l'atelier accepte, et qui lit les
+  # nombres comme lui (Analyseur#tous_les_nombres).
+  # @return [String]
+  def self.commande = "claudel #{'--diction ' if Analyseur.diction?}--nombres tous --calibrer"
 
   # Les réglages de claudel de l'atelier, accents de diction compris : avec
   # eux (Analyseur.diction?), une calibration doit avoir été faite avec
@@ -58,7 +66,7 @@ class CalibrationImportee
 
   # Forme compacte renvoyée par le navigateur à chaque analyse.
   # @param donnees [Hash] { "stats" => { critère => { "moyenne", "ecart_type", "centiles"? } }, "n",
-  #   "centiles_score"? }
+  #   "centiles_score"?, "classes"? => { "courts" => { "n", "stats" }, "longs" => … } }
   def self.depuis_compacte(donnees)
     raise Invalide, "calibration importée manquante" unless donnees.is_a?(Hash)
 
@@ -69,15 +77,16 @@ class CalibrationImportee
     @n = lire_n(donnees["n"])
     @stats = lire_stats(donnees["stats"])
     @centiles_score = lire_centiles(donnees["centiles_score"], "score", -SCORE_MAX, SCORE_MAX)
+    @classes = lire_classes(donnees["classes"])
   end
 
   # Pour le navigateur.
   def compacte
-    { stats: @stats, n: @n, centiles_score: @centiles_score }.compact
+    { stats: @stats, n: @n, centiles_score: @centiles_score, classes: @classes }.compact
   end
 
   def pour_claudel
-    Claudel::Calibration.new(stats: @stats, n: @n, reglages: {}, centiles_score: @centiles_score)
+    Claudel::Calibration.new(stats: @stats, n: @n, reglages: {}, centiles_score: @centiles_score, classes: @classes)
   end
 
   private
@@ -108,7 +117,20 @@ class CalibrationImportee
     end
   end
 
-  # Ajustement du rythme à la longueur des vers (claudel 0.11, facultatif) :
+  # Normes par classe de mètre (vers classique, claudel 1.1, facultatives) :
+  # { courts, longs }, chacune { n, stats } comme la calibration entière. Un
+  # poème classique se lit face à sa classe (Claudel::Calibration#stats_pour).
+  def lire_classes(valeur)
+    return nil if valeur.nil?
+
+    unless valeur.is_a?(Hash) && valeur.keys.sort == CLASSES && valeur.values.all?(Hash)
+      raise Invalide, "calibration : classes de mètre invalides (courts et longs attendus)"
+    end
+
+    CLASSES.to_h { |nom| [ nom.to_sym, { n: lire_n(valeur[nom]["n"]), stats: lire_stats(valeur[nom]["stats"]) } ] }
+  end
+
+  # Ajustement du rythme à la longueur des vers (claudel 1.0, facultatif) :
   # { pente, log_moyen }, log_moyen étant le logarithme d'une longueur de
   # vers en syllabes.
   def lire_ajustement(valeur, critere)

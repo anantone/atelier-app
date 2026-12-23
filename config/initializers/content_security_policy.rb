@@ -1,7 +1,7 @@
 # Politique de sécurité du contenu : rien de tiers, aucun script en ligne.
 #
-# - script-src 'self' : seul le bundle editeur.js s'exécute (pas de nonce de
-#   script : il n'y a aucun script en ligne).
+# - script-src 'self' : seuls s'exécutent les bundles de l'atelier, application.js
+#   (Turbo) et editeur.js (pas de nonce de script : il n'y a aucun script en ligne).
 # - style-src-elem : la feuille de l'application, plus les <style> portant le
 #   nonce de la requête (feuilles injectées par CodeMirror via
 #   EditorView.cspNonce, et #hot-style).

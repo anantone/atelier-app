@@ -21,6 +21,11 @@ const valeurDe = (o, k) => o[k] ?? o[ANCIENNES_CLES[k]]
 // export du travail complet (.json)
 // ---------------------------------------------------------------------------
 
+// Les chiffres d'une calibration importée, tels que le serveur les a rendus à
+// l'import et les attend avec chaque analyse : jamais le nom donné. Une clé
+// absente (calibration sans centiles, sans classes de mètre) disparaît du JSON.
+export const chiffresCalibration = (c) => ({ stats: c.stats, n: c.n, centiles_score: c.centiles_score, classes: c.classes })
+
 /**
  * @param {object} etat { titre, texte, lectures, versions (Map ligne -> [texte]),
  *   reglages: { mode, registre, calibration, poids }, calibrationImportee }
@@ -37,7 +42,7 @@ export function exporterTravail (etat) {
     lectures: etat.lectures,
     versions: Object.fromEntries([...etat.versions].filter(([, l]) => l.length)),
     reglages: etat.reglages,
-    calibration_importee: imp ? { nom: imp.label, n: imp.n, stats: imp.stats, centiles_score: imp.centiles_score } : null
+    calibration_importee: imp ? { nom: imp.label, ...chiffresCalibration(imp) } : null
   }, null, 2) + '\n'
 }
 
@@ -108,6 +113,8 @@ export function lireTravail (contenu) {
   return { titre, texte, lectures, versions, reglages, calibrationImportee }
 }
 
+const finis = (...xs) => xs.every(x => typeof x === 'number' && Number.isFinite(x))
+
 // Centiles d'une calibration (101 nombres croissants), ou rien : ils ne
 // servent qu'à l'affichage en rangs, la calibration vaut sans eux.
 function centiles (x) {
@@ -123,21 +130,38 @@ function centiles (x) {
 function lireCalibration (c) {
   if (!estObjet(c) || !estObjet(c.stats)) throw new Error('calibration importée mal formée')
   const nom = chaine(c.nom ?? 'calibration importée', LIMITES.nomCalibration, 'nom de la calibration')
+  const lue = { label: nom.trim() || 'calibration importée', ...lireNormes(c) }
+  const centilesScore = centiles(c.centiles_score)
+  if (centilesScore) lue.centiles_score = centilesScore
+  // vers classique : normes par classe de mètre, qui changent le score
+  if (c.classes != null) {
+    if (!estObjet(c.classes) || !estObjet(c.classes.courts) || !estObjet(c.classes.longs)) {
+      throw new Error('calibration importée : classes de mètre invalides')
+    }
+    lue.classes = { courts: lireNormes(c.classes.courts), longs: lireNormes(c.classes.longs) }
+  }
+  return lue
+}
+
+// { n, stats } : la calibration entière, ou une de ses classes de mètre.
+function lireNormes (c) {
   if (!Number.isInteger(c.n) || c.n < 1) throw new Error('calibration importée : nombre de poèmes invalide')
+  if (!estObjet(c.stats)) throw new Error('calibration importée mal formée')
   const stats = {}
   for (const k of CRITERES) {
     const st = valeurDe(c.stats, k)
-    if (!estObjet(st) || ![st.moyenne, st.ecart_type].every(x => typeof x === 'number' && Number.isFinite(x))) {
-      throw new Error(`calibration importée : critère « ${k} » invalide`)
-    }
+    if (!estObjet(st) || !finis(st.moyenne, st.ecart_type)) throw new Error(`calibration importée : critère « ${k} » invalide`)
     stats[k] = { moyenne: st.moyenne, ecart_type: st.ecart_type }
     const cents = centiles(st.centiles)
     if (cents) stats[k].centiles = cents
+    // rythme rapporté à la longueur des vers : sans lui, le score change
+    const aj = st.ajustement_longueur
+    if (aj != null) {
+      if (!estObjet(aj) || !finis(aj.pente, aj.log_moyen)) throw new Error(`calibration importée : ajustement de « ${k} » invalide`)
+      stats[k].ajustement_longueur = { pente: aj.pente, log_moyen: aj.log_moyen }
+    }
   }
-  const lue = { label: nom.trim() || 'calibration importée', n: c.n, stats }
-  const centilesScore = centiles(c.centiles_score)
-  if (centilesScore) lue.centiles_score = centilesScore
-  return lue
+  return { n: c.n, stats }
 }
 
 // ---------------------------------------------------------------------------
@@ -151,8 +175,7 @@ const TYPES = { voyelle: 'assonance', consonne: 'allitération' }
 const POSITIONS = { fin_de_vers: 'fin de vers', cesure: 'césure', groupe: 'fin de groupe' }
 
 // Syllabes d'un vers en API : ˈ sur les syllabes accentuées (ˌ : accent de
-// diction, à l'essai en développement), | aux fins de
-// groupe, ‖ à la césure (classique), · ailleurs.
+// diction), | aux fins de groupe, ‖ à la césure (classique), · ailleurs.
 function ligneApi (v, classique) {
   return v.syllables.map((s, i) => {
     const syl = (s.stress === 'diction' ? 'ˌ' : s.stress ? 'ˈ' : '') + s.text

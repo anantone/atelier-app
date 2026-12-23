@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 # Analyse du poème de l'éditeur, essais de versions d'un vers, calibrations
-# de référence. Rien n'est stocké : le serveur analyse et oublie.
+# de référence. Rien n'est enregistré : seules les dernières
+# analyses restent un temps en mémoire vive (Analyseur, cache).
 class Api::AnalysesController < Api::BaseController
   # L'éditeur demande une analyse à chaque pause de frappe (et un essai de
   # versions s'il y en a) : une frappe soutenue reste sous ces limites.

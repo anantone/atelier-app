@@ -27,7 +27,7 @@
         <select id="exemples" title="Charger un poème d'exemple" aria-label="Exemples">
           <option value="">Exemples…</option>
         </select>
-        <select id="exporter" title="Exporter : rien n'est gardé sur le serveur" aria-label="Exporter">
+        <select id="exporter" title="Exporter : rien n'est enregistré sur le serveur" aria-label="Exporter">
           <option value="">Exporter…</option>
           <option value="travail">Le travail complet (.json) — à rouvrir plus tard</option>
           <option value="rapport">Le rapport d'analyse (.txt)</option>
@@ -150,7 +150,7 @@
         <a class="btn" href="#">← Retour à l'éditeur</a>
         <h2>Réglages</h2>
         <p class="muted small">Votre poème, ses versions et ses lectures corrigées restent dans ce navigateur :
-          le serveur les analyse sans les garder, et l'atelier ne pose aucun cookie
+          le serveur les analyse sans les enregistrer, et l'atelier ne pose aucun cookie
           (<a href="<%= confidentialite_path %>">confidentialité</a>).</p>
         <%# deux onglets : ce qui fait le score, ce que l'éditeur montre
             (editeur.js : montrerOnglet ; classe .onglet, pas .tab, pris par le panneau latéral) %>
@@ -179,12 +179,12 @@
             <label class="choice"><input type="radio" name="mode" value="classique">
               <span><b>classique</b><span class="muted small">e caducs comptés devant consonne, césure</span></span></label>
             <label class="choice"><input type="radio" name="mode" value="contemporain">
-              <span><b>contemporain</b><span class="muted small">diction moderne, e caducs le plus souvent muets</span></span></label>
+              <span><b>contemporain</b><span class="muted small">diction moderne : e caducs comptés ou non selon les consonnes et le rythme, peu de diérèses</span></span></label>
           </div>
           <h3>Registre (vers contemporain)</h3>
           <div class="choices" id="registre-choices">
             <label class="choice"><input type="radio" name="registre" value="soutenu">
-              <span><b>soutenu</b><span class="muted small">diction littéraire : e caducs comptés devant deux consonnes</span></span></label>
+              <span><b>soutenu</b><span class="muted small">diction littéraire : e caducs le plus souvent comptés entre deux consonnes</span></span></label>
             <label class="choice"><input type="radio" name="registre" value="parle">
               <span><b>parlé</b><span class="muted small">ton de la conversation : e caducs qui tombent davantage (samedi, parfaitement)</span></span></label>
           </div>
@@ -200,10 +200,10 @@
             <button id="importer-cal" type="button">Importer une calibration…</button>
             <input id="fichier-cal" type="file" accept=".json,application/json" hidden>
             <p class="muted small">Pour comparer vos poèmes à votre propre corpus : faites une calibration avec
-              <code>claudel --calibrer</code> (voir
+              <code><%= CalibrationImportee.commande %> ma_cal.json poemes/*.txt</code> (voir
               <a href="https://github.com/anantone/claudel#calibrer-sur-son-propre-corpus--en-bref"
                  target="_blank" rel="noopener noreferrer">le mode d'emploi de claudel</a>), puis importez le fichier
-              <code>.json</code>. Elle reste dans ce navigateur.</p>
+              <code>ma_cal.json</code>. L'atelier refuse une calibration faite avec d'autres réglages. Elle reste dans ce navigateur.</p>
             <p id="cal-statut" class="small" role="status"></p>
           </div>
         </section>

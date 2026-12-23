@@ -2,14 +2,16 @@
 <%= render "entete" %>
 <main class="page-texte">
   <h2>Confidentialité</h2>
-  <p><b>En bref :</b> l'atelier ne garde pas vos poèmes, ne vous demande aucun compte, ne pose aucun cookie et ne
+  <p><b>En bref :</b> l'atelier n'enregistre pas vos poèmes, ne vous demande aucun compte, ne pose aucun cookie et ne
     fait appel à aucun service tiers.</p>
 
   <h3>Ce que reçoit le serveur</h3>
   <p>À chaque analyse, votre navigateur envoie le texte du poème, les lectures que vous avez corrigées, les
     réglages et, si vous en avez importé une, les chiffres de votre calibration (pas le nom que vous lui avez
-    donné). Le serveur les analyse et les oublie aussitôt : ils ne sont écrits ni dans une base de données, ni
-    dans un fichier, ni dans les journaux.</p>
+    donné). Le serveur les analyse sans les enregistrer : ils ne sont écrits ni dans une base de données, ni
+    dans un fichier, ni dans les journaux. Pour ne pas refaire les mêmes calculs, il garde un temps en mémoire
+    vive ses dernières analyses et les vers déjà lus, sans rien qui dise de qui ils viennent ; de nouvelles
+    analyses les remplacent, et un redémarrage du serveur les efface.</p>
 
   <h3>Ce qui reste dans votre navigateur</h3>
   <p>Le poème en cours, ses versions, ses lectures corrigées, vos réglages et vos calibrations importées sont
