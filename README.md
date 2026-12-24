@@ -100,7 +100,6 @@ Variables d'environnement, toutes facultatives :
 | `ATELIER_BUDGET_MINUTE_MS`, `ATELIER_BUDGET_HEURE_MS` | 30 000, 600 000 | temps d'analyse permis par adresse, par minute et par heure |
 | `ATELIER_CACHE_ANALYSES` | 16 | dernières analyses gardées par worker |
 | `ATELIER_CACHE_LIGNES` | 50 000 | lectures et analyses de vers gardées par worker (scansion), environ 3,6 par vers |
-| `ATELIER_DICTION` | 1 | accents de diction (ˌ) ; 0 : accents de groupe seuls |
 | `RAILS_MAX_THREADS` | 3 | threads par worker (ils n'accélèrent pas l'analyse) |
 
 Limites d'une demande (`RequeteAnalyse`) : 200 vers, 300 caractères par

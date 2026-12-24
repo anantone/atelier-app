@@ -23,7 +23,6 @@ class JointuresTest < ActiveSupport::TestCase
   # (claudel en ligne de commande le fait, et prévient) : avec d'autres
   # réglages, les scores seraient faux sans que rien ne le dise.
   test "les calibrations livrées sont faites avec la lecture et les réglages de l'atelier" do
-    assert Analyseur.diction?, "les calibrations de claudel sont faites avec les accents de diction"
     dossier = File.join(Gem.loaded_specs.fetch("claudel").full_gem_path, "data")
     Analyseur::FICHIERS_CALIBRATION.each do |nom, fichier|
       calibration = Claudel::Calibration.charger(File.join(dossier, fichier))

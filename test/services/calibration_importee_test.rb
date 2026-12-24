@@ -102,18 +102,12 @@ class CalibrationImporteeTest < ActiveSupport::TestCase
 
   # La calibration livrée (claudel 0.9.1 et suivantes) est faite avec les
   # accents de diction, comme les analyses de l'atelier.
-  test "avec les accents de diction, l'import demande une calibration faite avec (claudel --diction)" do
-    ancienne = Rails.configuration.x.accents_diction
+  test "l'import demande une calibration faite avec les accents de diction (claudel --diction)" do
     sans = modifier { _1["reglages"].except!("diction", "poids_diction") }
     assert CalibrationImportee.depuis_fichier(REFERENCE)
     message = assert_raises(RequeteAnalyse::Invalide) { CalibrationImportee.depuis_fichier(sans) }.message
     assert_match(/autres réglages/, message)
     assert_match(/claudel --diction --nombres tous --calibrer/, message)
-    Rails.configuration.x.accents_diction = false
-    assert CalibrationImportee.depuis_fichier(sans)
-    assert_raises(RequeteAnalyse::Invalide) { CalibrationImportee.depuis_fichier(REFERENCE) }
-  ensure
-    Rails.configuration.x.accents_diction = ancienne
   end
 
   test "une demande d'analyse avec une calibration importée invalide est refusée" do

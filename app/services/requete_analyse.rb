@@ -34,11 +34,12 @@ class RequeteAnalyse
   # Lettres du français (forme composée, NFC : l'éditeur normalise),
   # chiffres, espaces (dont insécables, fine comprise) et ponctuation courante.
   # Les chiffres restent dans le vers : scansion lit les nombres en lettres
-  # (Scansion::Nombres) et rattache leurs sons aux chiffres.
+  # (Scansion::Nombres) et rattache leurs sons aux chiffres ; de même le
+  # signe %, lu « pour cent ».
   LETTRES = "a-zA-ZàâäæçéèêëîïôöœùûüÿÀÂÄÆÇÉÈÊËÎÏÔÖŒÙÛÜŸ"
   CHIFFRES = "0-9"
   ESPACES = " \t\u00A0\u202F\u2009"
-  PONCTUATION = ".,;:!?…'’‘\"«»“”()\\[\\]/*\\-‐‑–—"
+  PONCTUATION = ".,;:!?…'’‘\"«»“”()\\[\\]/*%\\-‐‑–—"
   HORS_VERS = /[^#{LETTRES}#{CHIFFRES}#{ESPACES}#{PONCTUATION}]/o
   # Espaces en tête et en fin de vers, insécables comprises : l'éditeur les
   # ôte de même (trim de JavaScript) pour nommer le vers d'une lecture

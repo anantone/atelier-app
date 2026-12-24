@@ -51,15 +51,13 @@ class CalibrationImportee
   # Commande qui fait une calibration que l'atelier accepte, et qui lit les
   # nombres comme lui (Analyseur#tous_les_nombres).
   # @return [String]
-  def self.commande = "claudel #{'--diction ' if Analyseur.diction?}--nombres tous --calibrer"
+  def self.commande = "claudel --diction --nombres tous --calibrer"
 
-  # Les réglages de claudel de l'atelier, accents de diction compris : avec
-  # eux (Analyseur.diction?), une calibration doit avoir été faite avec
-  # (claudel --diction), sans eux, sans.
+  # Les réglages de claudel de l'atelier, accents de diction compris :
+  # l'atelier lit toujours avec eux (Analyseur#tous_les_nombres), une
+  # calibration doit donc avoir été faite avec (claudel --diction).
   def self.reglages_de_l_atelier?(reglages)
     calibration = Claudel::Calibration.new(reglages: JSON.parse(JSON.generate(reglages), symbolize_names: true))
-    return calibration.correspond?({}) unless Analyseur.diction?
-
     Scansion.avec_diction { calibration.correspond?({}) }
   end
   private_class_method :reglages_de_l_atelier?

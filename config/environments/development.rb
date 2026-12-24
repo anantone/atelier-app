@@ -6,11 +6,6 @@ Rails.application.configure do
   # Make code changes take effect immediately without server restart.
   config.enable_reloading = true
 
-  # Essai (2026-12-11) : accents de groupe (ˈ, automatiques) et accents de
-  # diction (ˌ, plus faibles, corrigeables), Scansion.avec_diction. En
-  # production aussi depuis le 2026-12-14 ; ATELIER_DICTION=0 revient à la lecture d'avant.
-  config.x.accents_diction = ENV.fetch("ATELIER_DICTION", "1") == "1"
-
   # Do not eager load code on boot.
   config.eager_load = false
 

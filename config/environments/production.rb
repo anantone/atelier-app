@@ -12,11 +12,6 @@ Rails.application.configure do
   # Full error reports are disabled.
   config.consider_all_requests_local = false
 
-  # Accents de groupe (ˈ, automatiques) et accents de diction (ˌ, plus
-  # faibles, corrigeables), Scansion.avec_diction, comme en développement
-  # (depuis le 2026-12-14). ATELIER_DICTION=0 revient à la lecture d'avant.
-  config.x.accents_diction = ENV.fetch("ATELIER_DICTION", "1") == "1"
-
   # Turn on fragment caching in view templates.
   config.action_controller.perform_caching = true
 

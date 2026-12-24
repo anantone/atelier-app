@@ -45,18 +45,22 @@ class Analyseur
     "classique" => "calibration_classique.json"
   }.freeze
 
+  # Nom et corpus de chaque calibration, dits dans les réglages. Rien de
+  # compté ici : le nombre d'unités vient du fichier (Calibration#n) ; le
+  # nombre d'auteurs, que rien ne recompte quand claudel refait ses
+  # calibrations, n'est plus dit (il l'est dans data/README.md de claudel).
   INFOS_CALIBRATION = {
     "reference" => { label: "Contemporain (nés depuis 1920)",
                      corpus: "vers libre de poètes nés depuis 1920 ou d'âge inconnu : diverses revues en ligne " \
-                             "(2012–2026) et recueils, 2 712 auteurs",
+                             "(2012–2026) et recueils",
                      unit: "poèmes ou morceaux" },
     "moderne" => { label: "Moderne, vers libre (nés 1840–1919)",
                    corpus: "vers libre de poètes nés de 1840 à 1919, du symbolisme (Krysinska, Kahn, Laforgue, " \
-                           "Apollinaire…) à l'après-guerre : 216 auteurs",
+                           "Apollinaire…) à l'après-guerre",
                    unit: "poèmes ou morceaux" },
     "classique" => { label: "Classique, vers mesuré",
                      corpus: "vers mesuré ou rimé du domaine public, XVIe–XXe s., théâtre compris : corpus Malherbə " \
-                             "(Caen, CC BY-NC-SA) et Wikisource (CC BY-SA), 562 auteurs",
+                             "(Caen, CC BY-NC-SA) et Wikisource (CC BY-SA)",
                      unit: "poèmes ou morceaux" }
   }.freeze
 
@@ -246,19 +250,12 @@ class Analyseur
   # chiffres (« j'en ai 40, », « 5000 », « en 1852 »), et non seulement ceux
   # qu'elle lit sans risque dans un texte récolté (Scansion::Nombres, règle
   # 2.1 f). Pour tout le bloc : détection du régime, analyse, variantes.
-  def tous_les_nombres(&bloc) = Scansion.avec_nombres(:tous) { avec_diction(&bloc) }
-
-  # Accents de diction (config.x.accents_diction, en développement et en
-  # production) : scansion les place et lit « ˌ » dans les lectures ;
-  # l'accent de groupe suit alors son groupe.
-  def avec_diction(&bloc)
-    self.class.diction? ? Scansion.avec_diction(&bloc) : bloc.call
-  end
-
-  # Vrai si les accents de diction sont actifs (config.x.accents_diction).
-  def self.diction?
-    Rails.configuration.x.accents_diction == true
-  end
+  #
+  # Toujours avec les accents de diction : scansion les place et lit « ˌ »
+  # dans les lectures, l'accent de groupe suit son groupe. Les calibrations
+  # livrées de claudel sont faites avec eux ; sans eux, un poème serait
+  # comparé à des normes lues autrement (test/services/jointures_test.rb).
+  def tous_les_nombres(&bloc) = Scansion.avec_nombres(:tous) { Scansion.avec_diction(&bloc) }
 
   # L'entrée du cache pour req, calculée et gardée si elle n'y est pas. Deux
   # demandes identiques simultanées peuvent la calculer toutes deux.
@@ -319,7 +316,6 @@ class Analyseur
       calibrated: result.calibre,
       percentile: result.centile,
       total_phones: result.total_phones,
-      diction: self.class.diction?,
       criteria: liste_criteres(result),
       verses: verse_data,
       repetitions: repetitions_generales(result),

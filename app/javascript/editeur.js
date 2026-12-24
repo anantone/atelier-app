@@ -297,9 +297,7 @@ function champLecture (texte) {
   input.type = 'text'; input.className = 'lecture-en-ligne'; input.spellcheck = false
   input.value = edition.valeur
   input.setAttribute('aria-label', 'Lecture du vers')
-  input.title = (analysis && analysis.diction
-    ? 'Syllabes séparées par « - », | en fin de groupe (son accent ˈ suit), ˌ devant un accent de diction'
-    : 'Syllabes séparées par « - », ˈ devant une syllabe accentuée, | en fin de groupe') +
+  input.title = 'Syllabes séparées par « - », | en fin de groupe (son accent ˈ suit), ˌ devant un accent de diction' +
     ' — Entrée ou clic ailleurs pour appliquer, Échap pour annuler'
   const suivre = () => { if (edition) Object.assign(edition, { valeur: input.value, debut: input.selectionStart, fin: input.selectionEnd }) }
   // largeur du contenu ; le CSS la borne entre la moitié et toute la ligne
@@ -444,7 +442,7 @@ function renderIpa (vi) {
       m.textContent = s.stress === 'diction' ? 'ˌ' : 'ˈ'
       if (s.stress === 'diction') m.classList.add('diction')
       m.title = s.stress === 'phrase'
-        ? (analysis.diction ? 'accent de groupe (suit la fin du groupe)' : 'accent de groupe')
+        ? 'accent de groupe (suit la fin du groupe)'
         : s.stress === 'diction' ? 'accent de diction (plus faible ; un clic l’ôte)' : 'temps (accent de lecture)'
       span.append(m)
     }
@@ -1002,26 +1000,14 @@ function criteriaRowsCentiles (comparable) {
 }
 
 // Lecture marquée d'un vers (comme Analyse#notation_temps de scansion), avec
-// l'accent de la syllabe +accent+ et la fin de groupe après la syllabe +coupe+
-// basculés : c'est ce qu'envoie un clic sur la ligne phonétique.
-function lectureBasculee (v, quoi = {}) {
-  if (analysis.diction) return lectureBasculeeDiction(v, quoi)
-  const { accent = -1, coupe = -1 } = quoi
-  const n = v.syllables.length
-  return v.syllables.map((s, i) => {
-    const accentuee = !!s.stress !== (i === accent)
-    const fin = i < n - 1 && (!!s.group_end !== (i === coupe))
-    return (accentuee ? 'ˈ' : '') + s.text + (fin ? ' |' : '')
-  }).join('-')
-}
-
-// Essai des accents de diction : la syllabe +accent+ bascule son accent de
-// diction (ˌ). Les accents de groupe suivent les groupes : la lecture ne
+// l'accent de diction (ˌ) de la syllabe +accent+ et la fin de groupe après
+// la syllabe +coupe+ basculés : c'est ce qu'envoie un clic sur la ligne
+// phonétique. Les accents de groupe suivent les groupes : la lecture ne
 // marque que le dernier (ˈ), pour rester une lecture marquée, et scansion
 // replace les autres. Un clic sur ce dernier ˈ en fait un ˌ : un dernier
 // groupe de mots fonctionnels (« |-ˌle », enjambant) n'a alors plus
 // d'accent de groupe dans le vers ; ailleurs, scansion remet le ˈ.
-function lectureBasculeeDiction (v, { accent = -1, coupe = -1 } = {}) {
+function lectureBasculee (v, { accent = -1, coupe = -1 } = {}) {
   const n = v.syllables.length
   const dernier = v.syllables.map(s => s.stress).lastIndexOf('phrase')
   return v.syllables.map((s, i) => {
@@ -2161,12 +2147,11 @@ function finDeGroupeTouchee (v, si) {
 // Accent d'une syllabe, par un clic ou un appui long.
 function basculerAccent (vi, si) {
   const v = analysis && analysis.verses[vi]
-  // essai des accents de diction : l'accent de groupe suit sa fin de
-  // groupe, sauf celui du dernier groupe, qui peut devenir un ˌ (groupe
-  // enjambant de mots fonctionnels : « |-ˌle » ; ailleurs scansion le remet)
+  // l'accent de groupe suit sa fin de groupe, sauf celui du dernier groupe,
+  // qui peut devenir un ˌ (groupe enjambant de mots fonctionnels :
+  // « |-ˌle » ; ailleurs scansion le remet)
   const dernierGroupe = v && !v.syllables.slice(si, -1).some(s => s.group_end)
-  if (analysis && analysis.diction && v && v.syllables[si] && v.syllables[si].stress === 'phrase' &&
-      !dernierGroupe) return
+  if (v && v.syllables[si] && v.syllables[si].stress === 'phrase' && !dernierGroupe) return
   basculerSurLaLigne(vi, { accent: si })
 }
 

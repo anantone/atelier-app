@@ -156,6 +156,19 @@ class AnalyseurTest < ActiveSupport::TestCase
     assert_equal :prudente, Scansion::Nombres.lecture # rien ne reste après l'analyse
   end
 
+  test "signe % : accepté, lu « pour cent », sons rattachés au nombre et à son signe" do
+    vers = "Il a raison à 50 % ce soir"
+    v = Analyseur.instance.analyser(requete([ vers, "le signe % seul" ], mode: "contemporain"))[:verses]
+    assert_equal %w[sɛ̃ kɑ̃t puʁ sɑ̃], v[0][:syllables][5..8].map { _1[:text] }
+    signe = [ vers.index("50"), vers.index("%") + 1 ]
+    assert_equal %w[cinquante pour cent], v[0][:words].select { [ _1[:from], _1[:to] ] == signe }.map { _1[:surface] }
+    assert_equal %w[pour cent], v[1][:words].select { [ _1[:from], _1[:to] ] == [ 9, 10 ] }.map { _1[:surface] }
+    # la lecture affichée, renvoyée telle quelle (clic sur une syllabe), est acceptée
+    relue = Analyseur.instance.analyser(requete([ vers ], mode: "contemporain",
+                                                transcriptions: { vers => v[0][:reading] }))[:verses]
+    assert_equal v[0][:syllables].map { _1[:text] }, relue[0][:syllables].map { _1[:text] }
+  end
+
   test "lectures corrigées absurdes : acceptées, sans erreur" do
     [ "-----", "ˈˈˈ", "a", "ʁʁʁʁ-ʃʃʃ", "ɑ̃-" * 30 ].each do |lue|
       resultat = Analyseur.instance.analyser(requete([ "Mon enfant" ], transcriptions: { "Mon enfant" => lue }))
@@ -179,19 +192,6 @@ class AnalyseurTest < ActiveSupport::TestCase
     refute_includes v[:reading], "|"
     assert_equal [ 3, 2 ], calcule[:signature]
     assert_equal [ 5 ], v[:signature]
-
-    # sans les accents de diction (ATELIER_DICTION=0), les mesures suivent les
-    # accents ˈ gardés (signature par mesures, d'un accent au suivant)
-    ancienne = Rails.configuration.x.accents_diction
-    begin
-      Rails.configuration.x.accents_diction = false
-      neuf = Analyseur.new # le cache ne distingue pas l'interrupteur, fixe dans un serveur
-      lue = neuf.analyser(requete(vers))[:verses].first[:reading].delete("|")
-      v = neuf.analyser(requete(vers, transcriptions: { vers.first => lue }))[:verses].first
-    ensure
-      Rails.configuration.x.accents_diction = ancienne
-    end
-    assert_equal [ 3, 2 ], v[:signature]
   end
 
   test "vers de 14 en vers contemporain : césure 7//7 quand un groupe y finit, aucune sinon" do
@@ -334,30 +334,17 @@ class AnalyseurTest < ActiveSupport::TestCase
     end
   end
 
-  # Accents de diction (config.x.accents_diction, allumé dans tous les
-  # environnements) : la réponse le dit et marque les accents de diction ;
-  # éteint (ATELIER_DICTION=0), rien de tout cela.
-  test "accents de diction : marqués quand ils sont actifs, absents sinon" do
+  # Accents de diction : l'atelier lit toujours avec eux, comme les
+  # calibrations livrées de claudel ; la lecture et les syllabes les marquent.
+  test "accents de diction : toujours placés, marqués dans la lecture et les syllabes" do
     vers = [ "La même matinée dans la France entière", "Et puis tu deviens vieux sans le savoir" ]
-    ancienne = Rails.configuration.x.accents_diction
-    begin
-      Rails.configuration.x.accents_diction = false
-      sans = Analyseur.new.analyser(requete(vers, mode: "contemporain"))
-    ensure
-      Rails.configuration.x.accents_diction = ancienne
-    end
-    assert_equal false, sans[:diction]
-    assert_not sans[:verses].flat_map { |v| v[:syllables] }.any? { |s| s[:stress] == "diction" }
-
     avec = Analyseur.new.analyser(requete(vers, mode: "contemporain"))
-    assert avec[:diction]
     assert_includes avec[:verses].first[:reading], "ˌ"
     assert avec[:verses].flat_map { |v| v[:syllables] }.any? { |s| s[:stress] == "diction" }
-    # mesures fines (ˌ comptés) seulement là où elles diffèrent ; éteint, jamais
+    # mesures fines (ˌ comptés) seulement là où elles diffèrent
     coupe = avec[:verses].find { |v| v[:mesures_diction] }
     assert coupe
     assert_equal coupe[:signature], coupe[:mesures_diction].map(&:sum)
     assert_kind_of Float, coupe[:gain_diction]
-    assert sans[:verses].none? { |v| v[:mesures_diction] }
   end
 end
