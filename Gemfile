@@ -55,5 +55,5 @@ end
 # Gemfile.local les remplace par les copies de travail (../gems).
 unless @gems_locaux
   gem "scansion", "~> 5.3"
-  gem "claudel", "~> 1.1.1" # Claudel::HorsDePortee (poèmes refusés) date de 0.8
+  gem "claudel", "~> 1.2" # Claudel::HorsDePortee (poèmes refusés) date de 0.8
 end
