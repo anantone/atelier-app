@@ -17,6 +17,8 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     # le serveur peut lire les poèmes : la page le dit, et offre de s'en passer
     assert_match "pas chiffré de bout en bout", response.body
     assert_select "a[href='https://codeberg.org/anantone/atelier-app']"
+    assert_select "a[href$='/installer-chez-soi.md']", "faire tourner sur votre propre ordinateur"
+    assert_path_exists Rails.root.join("installer-chez-soi.md")
     mentions = Rails.application.config_for(:atelier)
     cles = %i[responsable contact hebergeur duree_journaux]
     cles.each do |cle|

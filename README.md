@@ -15,6 +15,9 @@ restent dans le `localStorage` du navigateur. Le menu Exporter en fait des
 fichiers : le travail complet (`.atelier.json`, que Ouvrir sait reprendre), un
 rapport d'analyse, le poème seul.
 
+Pour l'utiliser sur son propre ordinateur, sans être développeur :
+[installer-chez-soi.md](installer-chez-soi.md).
+
 
 ## Lancer en développement
 
