@@ -93,10 +93,9 @@ body.redimension { cursor: col-resize; user-select: none; }
 main[hidden] { display: none; }
 .editor-pane { min-height: 0; overflow: auto; position: relative; }
 #editor { max-width: 820px; margin: 0 auto; padding: 32px 24px 80px 8px; }
-/* sous le poème, collé en bas : l'état de l'analyse, et ce que devient le texte */
-.pied { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; padding: 4px 16px; background: var(--bg); color: var(--muted); font-size: 12px; }
+/* sous le poème, collé en bas : l'état de l'analyse */
+.pied { position: sticky; bottom: 0; padding: 4px 16px; background: var(--bg); color: var(--muted); font-size: 12px; }
 .pied p { margin: 0; }
-.pied a { color: inherit; }
 .status.error { color: var(--neg); }
 /* le navigateur refuse de garder le poème (editeur.js : store.set) */
 body.sans-stockage .status::after { content: " · ce navigateur ne garde rien : exportez votre travail avant de fermer"; color: var(--neg); }

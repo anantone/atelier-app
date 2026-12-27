@@ -115,8 +115,8 @@ L'atelier en ligne et celui de votre ordinateur ne partagent rien. Pour
 passer un poème de l'un à l'autre : Exporter, « Le travail complet », puis
 Ouvrir dans l'autre.
 
-Quand l'atelier dit « analysé par le serveur », le serveur est ici votre
-ordinateur. La page Confidentialité, elle, décrit l'atelier en ligne.
+Quand l'atelier dit que « le serveur » analyse vos poèmes, ce serveur est
+ici votre ordinateur. La page Confidentialité, elle, décrit l'atelier en ligne.
 
 
 ## Mettre à jour

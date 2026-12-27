@@ -49,8 +49,9 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_select "body.natif", false
   end
 
-  test "l'éditeur dit que le serveur analyse le poème, avec un lien vers Confidentialité" do
+  test "les réglages, et non l'éditeur, disent que le serveur analyse le poème, avec un lien vers Confidentialité" do
     get root_path
-    assert_select ".pied-mention a[href='#{confidentialite_path}']"
+    assert_select "#settings-view a[href='#{confidentialite_path}']"
+    assert_select "#editor-view a[href='#{confidentialite_path}']", false
   end
 end

@@ -65,7 +65,6 @@
       <%# data-duree : la durée de l'analyse affichée, en développement seulement %>
       <div class="pied">
         <p class="status" id="status"<%= " data-duree".html_safe if Rails.env.local? %>></p>
-        <p class="pied-mention">Analysé par le serveur, jamais enregistré · <a href="<%= confidentialite_path %>">Confidentialité</a></p>
       </div>
     </section>
 
