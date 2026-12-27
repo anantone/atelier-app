@@ -1,6 +1,15 @@
 require "test_helper"
 
 class RequeteAnalyseTest < ActiveSupport::TestCase
+  test "la date au bas du poème n'est pas un vers ; ailleurs, elle reste" do
+    [ "24/12/26", " 3/1/2026 ", "1-2/3/2026", "30/12/2025 - 2/1/2026", "*24/12/2026*", "_24/12/2026_" ].each do |date|
+      assert_equal [ "Un vers", "", "", "" ], RequeteAnalyse.new({ "lines" => [ "Un vers", "", date, "" ] }).lignes, date
+    end
+    [ [ "24/12/26", "Un vers" ], [ "Un vers", "le 24/12/26" ], [ "Un vers", "31/13/2026" ], [ "Un vers", "2026" ] ].each do |lignes|
+      assert_equal lignes, RequeteAnalyse.new({ "lines" => lignes }).lignes
+    end
+  end
+
   test "valeurs par défaut" do
     req = RequeteAnalyse.new({ "lines" => [ "Mon enfant, ma sœur," ] })
     assert_equal "auto", req.mode

@@ -47,6 +47,9 @@ class RequeteAnalyse
   # d'un vers collé avec son retrait ne le retrouverait pas.
   RETRAIT = /\A[#{ESPACES}]+/o
   MARGES = /#{RETRAIT}|[#{ESPACES}]+\z/o
+  # La date d'un poème, seule sur sa dernière ligne (jour/mois/année : 24/12/26,
+  # 1-2/3/2026, en italique ou non) : ce n'est pas un vers.
+  DATE_DU_BAS = %r{\A[_*]?(?:\d[\d/ –-]*[ –-])?(?:0?[1-9]|[12]\d|3[01])/(?:0?[1-9]|1[0-2])/(?:\d{4}|\d{2})[_*]?\z}
   # Un mot (lettres liées par apostrophes et traits d'union) de plus de
   # MOT_MAX caractères n'existe pas en français et coûte cher à phonétiser
   # (mesuré : 300 voyelles d'affilée ≈ 1,8 s pour un seul vers).
@@ -108,7 +111,7 @@ class RequeteAnalyse
     raise Invalide, "lignes manquantes" unless valeur.is_a?(Array)
     raise TropGrande, "poème trop long : #{VERS_MAX} lignes au plus" if valeur.size > VERS_MAX
 
-    lignes = valeur.each_with_index.map do |l, i|
+    lignes = sans_date_du_bas(valeur).each_with_index.map do |l, i|
       texte(l, CARACTERES_PAR_VERS, "ligne #{i + 1}", hors: HORS_VERS)
     end
     if lignes.sum(&:length) > CARACTERES_MAX
@@ -116,6 +119,17 @@ class RequeteAnalyse
     end
 
     lignes
+  end
+
+  # La date du bas devient une ligne vide, que l'analyse saute : les autres
+  # lignes gardent leur numéro.
+  def sans_date_du_bas(valeur)
+    # ce qui n'est pas du texte lisible reste tel quel : texte le refusera
+    lisible = ->(l) { l.is_a?(String) && l.encoding == Encoding::UTF_8 && l.valid_encoding? }
+    i = valeur.rindex { |l| !lisible.(l) || !self.class.sans_marges(l).empty? }
+    return valeur unless i && lisible.(valeur[i]) && self.class.sans_marges(valeur[i]).match?(DATE_DU_BAS)
+
+    valeur.dup.tap { |v| v[i] = "" }
   end
 
   def lire_candidats(valeur)
