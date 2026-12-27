@@ -14,6 +14,9 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     get confidentialite_path
     assert_response :success
     assert_select "h2", "Confidentialité"
+    # le serveur peut lire les poèmes : la page le dit, et offre de s'en passer
+    assert_match "pas chiffré de bout en bout", response.body
+    assert_select "a[href='https://codeberg.org/anantone/atelier-app']"
     mentions = Rails.application.config_for(:atelier)
     cles = %i[responsable contact hebergeur duree_journaux]
     cles.each do |cle|
@@ -42,5 +45,10 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_select "body[data-turbo='false']"
     assert_select "meta[name='turbo-visit-control'][content='reload']"
     assert_select "body.natif", false
+  end
+
+  test "l'éditeur dit que le serveur analyse le poème, avec un lien vers Confidentialité" do
+    get root_path
+    assert_select ".pied-mention a[href='#{confidentialite_path}']"
   end
 end

@@ -12,6 +12,17 @@ class Api::BaseController < ApplicationController
 
   before_action :verifier_taille_du_corps, :verifier_json, if: -> { request.post? }
 
+  # Erreur imprévue : son message peut citer le poème (phonemizer_ffi cite le
+  # texte qu'il n'a pas su lire), et Rails le journaliserait. Le journal en
+  # garde la classe et la pile, sans message. Déclaré en premier : les
+  # rescue_from plus précis, déclarés après, l'emportent.
+  rescue_from StandardError do |e|
+    raise e if Rails.env.development? # la page d'erreur de Rails, sur sa propre machine
+
+    pile = Rails.backtrace_cleaner.clean(e.backtrace || []).first(15)
+    logger.error([ "Erreur imprévue : #{e.class}", *pile ].join("\n  "))
+    render json: { error: "erreur du serveur : l'analyse a échoué" }, status: :internal_server_error
+  end
   # Le dernier rescue_from déclaré l'emporte : TropGrande (sous-classe)
   # après Invalide.
   rescue_from RequeteAnalyse::Invalide do |e|

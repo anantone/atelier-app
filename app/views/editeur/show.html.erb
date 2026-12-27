@@ -63,7 +63,10 @@
       </div>
       <div id="editor"></div>
       <%# data-duree : la durée de l'analyse affichée, en développement seulement %>
-      <p class="status" id="status"<%= " data-duree".html_safe if Rails.env.local? %>></p>
+      <div class="pied">
+        <p class="status" id="status"<%= " data-duree".html_safe if Rails.env.local? %>></p>
+        <p class="pied-mention">Analysé par le serveur, jamais enregistré · <a href="<%= confidentialite_path %>">Confidentialité</a></p>
+      </div>
     </section>
 
     <div class="separateur" id="separateur" role="separator" aria-orientation="vertical" tabindex="0"
