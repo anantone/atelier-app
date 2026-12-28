@@ -581,7 +581,8 @@ class Analyseur
       occ = rep.occurrences
       { id: "r#{i}", form: rep.forme, value: rep.valeur, total: rep.total,
         occurrences: occ.map do |o|
-          stop = syl_end.fetch(o.debut, o.debut)
+          # claudel après la 1.2.0 donne la fin de la rime (« pa-ʒə » : /aʒ/)
+          stop = o.respond_to?(:fin) ? o.fin : syl_end.fetch(o.debut, o.debut)
           { verse: o.vers, klass: o.classe, weight: o.poids, start: stop - len + 1, stop: stop, word: o.mot }
         end,
         pairs: rep.paires.map do |p|
