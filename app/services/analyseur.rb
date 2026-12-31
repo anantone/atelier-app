@@ -457,7 +457,7 @@ class Analyseur
           stress: (if phrase.include?(i) then "phrase" elsif beats.include?(i) then "beat" elsif diction.include?(i) then "diction" end),
           group_end: group_ends.include?(i) && i != n - 1 }
       end
-      # mesures d'accent à accent, celles que note le critère rythmique ;
+      # mesures des groupes (une par accent de groupe), celles que note le critère rythmique ;
       # avec des accents de diction ˌ, chaque mesure et ses parties (les ˌ
       # coupent aussi) et ce que les ˌ ajoutent à la régularité du vers
       sig = Scansion::Rythme.signature_mesures(analysis)
@@ -478,13 +478,26 @@ class Analyseur
   # Mesures fines d'un vers lu avec des accents de diction ˌ, rangées sous
   # les mesures des groupes ([4, 2, 2] et [2, 2, 2, 2] : [[2, 2], [2], [2]]),
   # et l'écart de régularité qu'elles apportent au critère rythmique, au
-  # poids que claudel leur donne (poids_diction).
+  # poids que claudel leur donne (poids_diction). Quand les mesures fines
+  # ne tombent pas dans celles des groupes (un e resté avec son mot dans
+  # les unes, en tête de la suivante dans les autres), l'écart seul.
   # @return [Array(Array<Array<Integer>>, Float), nil] nil si les ˌ ne
-  #   coupent rien, ou si les mesures fines ne tombent pas dans celles des groupes
+  #   coupent rien ; le découpage est nil si les mesures fines ne
+  #   s'emboîtent pas
   def decoupe_diction(analysis, sig)
     fine = Scansion::Rythme.signature_mesures(analysis, diction: true)
     return if fine == sig
 
+    poids = Claudel::Criteres::MotifsRythmiques::DEFAUTS.fetch(:poids_diction, 0.0)
+    gain = poids * (Scansion::Rythme.score(fine) - Scansion::Rythme.score(sig))
+    # écho d'un ˌ avec la mesure d'un autre groupe : compté en entier, comme claudel
+    gain += (1 - poids) * Scansion::Rythme.echos_diction(analysis)
+    [ emboiter(sig, fine), gain.round(1) ]
+  end
+
+  # Les mesures fines rangées sous les mesures des groupes, nil si l'une
+  # d'elles en chevauche deux.
+  def emboiter(sig, fine)
     reste = fine.dup
     decoupe = sig.map do |taille|
       parts = []
@@ -493,13 +506,7 @@ class Analyseur
 
       parts
     end
-    return unless reste.empty?
-
-    poids = Claudel::Criteres::MotifsRythmiques::DEFAUTS.fetch(:poids_diction, 0.0)
-    gain = poids * (Scansion::Rythme.score(fine) - Scansion::Rythme.score(sig))
-    # écho d'un ˌ avec la mesure d'un autre groupe : compté en entier, comme claudel
-    gain += (1 - poids) * Scansion::Rythme.echos_diction(analysis)
-    [ decoupe, gain.round(1) ]
+    decoupe if reste.empty?
   end
 
   # Césure du vers : en vers classique, celle du mètre (scansion,

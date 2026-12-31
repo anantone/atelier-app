@@ -60,7 +60,7 @@ class JointuresTest < ActiveSupport::TestCase
       comptes = Hash.new(0.0)
       rep[:rhythm].each { |m| comptes[m[:verses].first] += m[:total] if m[:type] == :vers }
       rep[:verses].each_with_index do |v, i|
-        affichee = v[:regularity] + (v[:mesures_diction] ? v[:gain_diction] : 0)
+        affichee = v[:regularity] + (v[:gain_diction] || 0)
         part = [ v[:count].fdiv(pas_min), 1.0 ].min # vers courts : comptés en partie
         # gain_diction est arrondi au dixième
         assert_in_delta comptes[i], affichee * part, 0.051, "#{ex[:titre]}, vers #{i + 1}"

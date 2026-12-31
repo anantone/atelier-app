@@ -499,7 +499,8 @@ function renderIpa (vi) {
   suite.append(mes, ' · ', mot('rég. '), regularite(v))
   meta.append(String(v.count), mot(' syll.'), suite)
   meta.title = `${v.count} syll. · ${mesures} · rég. ${regularite(v)}` +
-    (v.mesures_diction ? '\n(…) : mesure coupée par un accent de diction ˌ ; la régularité compte les ˌ à leur poids dans le score' : '')
+    (v.mesures_diction ? '\n(…) : mesure coupée par un accent de diction ˌ ; la régularité compte les ˌ à leur poids dans le score'
+      : v.gain_diction != null ? '\nla régularité compte les accents de diction ˌ à leur poids dans le score' : '')
   if (v.avertissements.length) { meta.classList.add('warn'); meta.title += '\n' + v.avertissements.join('\n'); meta.append(' ⚠') }
   const editer = document.createElement('button')
   editer.type = 'button'; editer.className = 'editer-lecture' + (v.impose ? ' impose' : ''); editer.innerHTML = icone('crayon')
@@ -519,9 +520,11 @@ function mesuresTexte(v, sep = '+') {
 
 // Régularité du vers telle que le score la compte : avec des accents de
 // diction ˌ, celle des groupes plus ce que les ˌ y ajoutent à leur poids
-// (gain_diction), « 3,2 » ; sinon celle des groupes, « 2 ».
+// (gain_diction), « 3,2 » ; sinon celle des groupes, « 2 ». Le gain vaut
+// aussi quand les mesures fines ne se rangent pas sous celles des groupes
+// (mesures_diction absent).
 function regularite(v) {
-  const r = v.regularity + (v.mesures_diction && v.gain_diction != null ? v.gain_diction : 0)
+  const r = v.regularity + (v.gain_diction != null ? v.gain_diction : 0)
   return (Math.round(r * 10) / 10).toLocaleString('fr-FR', { maximumFractionDigits: 1 })
 }
 
@@ -1096,8 +1099,8 @@ function renderLine () {
     const texte = view.state.doc.line(lineNo + 1).text.trim()
     info.innerHTML = `<div class="vers-cite">${esc(texte)}</div><div class="stats">
         <span><b>${esc(v.count)}</b> syll.</span>
-        <span title="tailles des mesures, d’un accent au suivant${v.mesures_diction ? ' ; entre parenthèses, une mesure coupée par un accent de diction ˌ' : ''}">mesures <b>${esc(mesuresTexte(v, ' + '))}</b></span>
-        <span${v.mesures_diction ? ' title="accents de diction ˌ compris, au poids qu’ils ont dans le score"' : ''}>rég. <b>${esc(regularite(v))}</b></span>
+        <span title="tailles des mesures, une par accent de groupe${v.mesures_diction ? ' ; entre parenthèses, une mesure coupée par un accent de diction ˌ' : ''}">mesures <b>${esc(mesuresTexte(v, ' + '))}</b></span>
+        <span${v.gain_diction != null ? ' title="accents de diction ˌ compris, au poids qu’ils ont dans le score"' : ''}>rég. <b>${esc(regularite(v))}</b></span>
         ${partDuVers(v)}
         ${f ? `<span title="score du poème − score du poème sans ce vers${'\n'}${esc(analysis.criteria.map(c => `${c.label} : ${fmtScore(f.criteria[c.key], cal)}`).join('\n'))}">apport ${deltaSpan(f.delta, cal)}</span>` : ''}
       </div>` + (v.avertissements.length ? `<div class="warn">⚠ ${esc(v.avertissements.join(' · '))}</div>` : '')
@@ -1230,7 +1233,7 @@ function rythmeHtml () {
   }).join('')
   const sigs = analysis.verses.map((v, vi) => `<span title="${esc(texteDuVers(v))}">v${vi + 1} <b>${esc(v.signature.join('+') || '—')}</b></span>`).join(' · ')
   return (items || '<span class="muted small">Aucun motif : aucun vers n’a deux mesures de même taille, aucune signature ne revient.</span>') +
-    `<div class="signatures small muted">Mesures de chaque vers (syllabes, d’un accent au suivant) : ${sigs}</div>`
+    `<div class="signatures small muted">Mesures de chaque vers (en syllabes, une par accent de groupe) : ${sigs}</div>`
 }
 
 // highlight every occurrence of one repetition (text + phonetic layers)

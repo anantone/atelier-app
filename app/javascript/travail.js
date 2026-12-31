@@ -214,7 +214,7 @@ export function rapportTexte (a, c) {
     // avec des accents de diction ˌ : la mesure coupée entre parenthèses,
     // la régularité comptée avec eux (comme l’éditeur)
     const mesures = v.mesures_diction ? v.mesures_diction.map(p => p.length > 1 ? `(${p.join('+')})` : p[0]).join('+') : (v.signature.join('+') || '—')
-    const reg = v.mesures_diction ? String(Math.round((v.regularity + v.gain_diction) * 10) / 10).replace('.', ',') : v.regularity
+    const reg = v.gain_diction != null ? String(Math.round((v.regularity + v.gain_diction) * 10) / 10).replace('.', ',') : v.regularity
     const notes = [`${v.count} syll.`, `mesures ${mesures}`, `régularité ${reg}`]
     if (v.impose) notes.push('lecture corrigée à la main')
     out.push(`       ${notes.join(' · ')}`)
