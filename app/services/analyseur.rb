@@ -566,9 +566,18 @@ class Analyseur
         pairs: rep.paires.map do |p|
           { a: occ.index { |u| u.equal?(p[:premiere]) }, b: occ.index { |u| u.equal?(p[:seconde]) },
             distance: p[:distance], proximite: p[:proximite], facteur_mot: p[:facteur_mot],
-            contribution: p[:contribution] }
+            lien_mot: lien_mots(p[:facteur_mot]), contribution: p[:contribution] }
         end }
     end
+  end
+
+  # Ce qui lie les deux mots d'une paire comptée moins (facteur_mot < 1) : un
+  # mot et son composé (« raison »/« déraison », claudel 1.5 : ×penalite_compose),
+  # sinon le même mot ou un dérivé. nil : deux mots distincts, comptés en entier.
+  def lien_mots(facteur)
+    return if facteur.nil? || facteur >= 1
+
+    facteur == Claudel::Criteres::Echos::DEFAUTS[:penalite_compose] ? "compose" : "meme"
   end
 
   # Motifs du critère rythmique : vers réguliers (type « vers ») et signature

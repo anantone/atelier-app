@@ -1172,6 +1172,10 @@ function renderPreview () {
     </div>${criteriaRows(comparable)}`
 }
 
+// Ce qui lie les deux mots d'une paire comptée moins (lien_mot de l'analyse) :
+// le même mot ou un dérivé, un mot et son composé (« raison »/« déraison »).
+const LIENS_MOTS = { meme: 'même mot', compose: 'composé' }
+
 function renderReps () {
   const box = $('#reps')
   document.querySelectorAll('.tab').forEach(t => {
@@ -1192,7 +1196,7 @@ function renderReps () {
     const pairs = r.pairs.map(p => {
       const a = r.occurrences[p.a]; const b = r.occurrences[p.b]
       const dist = settings.tab === 'sons' ? `d=${p.distance} phones` : `Δ ${p.ecart_vers} vers`
-      const extra = p.facteur_mot != null && p.facteur_mot < 1 ? ' · même mot ×' + p.facteur_mot : ''
+      const extra = p.facteur_mot != null && p.facteur_mot < 1 ? ` · ${LIENS_MOTS[p.lien_mot] || 'même mot'} ×${p.facteur_mot}` : ''
       return `<div>v${a.verse + 1} « ${esc(a.word ?? '?')} » → v${b.verse + 1} « ${esc(b.word ?? '?')} » · ${esc(dist + extra)} · ${p.contribution.toFixed(3)}</div>`
     }).join('')
     return `<details class="rep ${pinnedRep === r.id ? 'pinned' : ''}" data-rep="${esc(r.id)}">

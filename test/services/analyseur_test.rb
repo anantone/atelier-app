@@ -135,6 +135,23 @@ class AnalyseurTest < ActiveSupport::TestCase
     Scansion.cache_lignes = ancien
   end
 
+  # claudel 1.5 : un mot et son composé se comptent à ×0,7, le même mot à ×0,1.
+  test "paires comptées moins : un composé se distingue du même mot" do
+    lignes = [ "La raison dort dans la maison,", "la déraison veille,", "le corbeau tire la corde." ]
+    paires = Analyseur.new.analyser(requete(lignes))[:repetitions].flat_map do |rep|
+      rep[:pairs].map { |p| [ rep[:occurrences].values_at(p[:a], p[:b]).map { _1[:word].downcase }, p ] }
+    end
+    compose = paires.select { |mots, _| mots.sort == %w[déraison raison] }.map(&:last)
+    assert_not_empty compose
+    assert_equal [ [ 0.7, "compose" ] ], compose.map { [ _1[:facteur_mot], _1[:lien_mot] ] }.uniq
+    meme = paires.select { |mots, _| mots == %w[la la] }.map(&:last)
+    assert_not_empty meme
+    assert_equal [ [ 0.1, "meme" ] ], meme.map { [ _1[:facteur_mot], _1[:lien_mot] ] }.uniq
+    entieres = paires.map(&:last).select { _1[:facteur_mot] == 1 }
+    assert_not_empty entieres
+    assert_equal [ nil ], entieres.map { _1[:lien_mot] }.uniq
+  end
+
   test "nombres en chiffres : lus en lettres, sons rattachés aux chiffres, vers inchangé" do
     vers = "Le soir de mes 41 ans"
     v = Analyseur.instance.analyser(requete([ vers ]))[:verses].first
